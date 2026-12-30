@@ -1,210 +1,676 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><title>Astana Rush · Самокат</title>
-<style>*{box-sizing:border-box}body{margin:0;background:#102739;display:grid;place-items:center;height:100dvh;overflow:hidden;touch-action:none;user-select:none}canvas{width:min(100vw,52dvh);height:100dvh;display:block;touch-action:none}</style>
-<canvas aria-label="Astana Rush. Касание для старта, свайпы для управления"></canvas>
-<script>
-const canvas=document.querySelector('canvas'),c=canvas.getContext('2d'),pi=Math.PI;
-let H,Y,F,foot;
-function resize(){
- const w=canvas.clientWidth,h=canvas.clientHeight,k=Math.min(3,devicePixelRatio)*w/390;
- H=390*h/w; Y=H*.306;foot=H*.744; F=foot-Y;
- canvas.width=390*k;canvas.height=H*k;c.setTransform(k,0,0,k,0,0);
-}
-onresize=resize;resize();
-const ink='#102b41',white='#fffdf5',lime='#cdff52',orange='#ff782b';
-function rect(x,y,w,h,a,r=0){c.fillStyle=a;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}
-function dot(x,y,r,a,b=r){c.fillStyle=a;c.beginPath();c.ellipse(x,y,r,b,0,0,pi*2);c.fill()}
-function poly(a,...p){c.beginPath();c.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);c.closePath();c.fillStyle=a;c.fill()}
-function line(a,w,...p){c.strokeStyle=a;c.lineWidth=w;c.lineCap='round';c.lineJoin='round';c.beginPath();c.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);c.stroke()}
-function txt(s,x,y,n,a=white,b=800){c.textAlign='center';c.fillStyle=a;c.font=b+' '+n+'px Arial,sans-serif';c.fillText(s,x,y)}
-function grad(y,z,...a){let g=c.createLinearGradient(0,y,0,z);a.forEach((v,i)=>g.addColorStop(i/(a.length-1),v));return g}
-function local(x,y,s,fn){c.save();c.translate(x,y);c.scale(s,s);fn();c.restore()}
-let mode,dist,lane,pos,vel,air,brake,done,hits,msg,ttl,stops,cars,clock;
-function reset(){
- mode='ready';dist=0;lane=pos=3;vel=air=brake=done=hits=ttl=clock=0;
- stops=[{z:86,l:5},{z:198,l:0},{z:315,l:5}];
- cars=Array.from({length:26},(_,i)=>({l:1+i%4,z:16+Math.floor(i/4)*61+[7,26,24,0][i%4],speed:[-4,-3,2,2.8][i%4],color:['#f6f3ea','#ffb925','#2f7797','#fd6450','#e3eff4'][i%5]}));
-}
-reset();
-function sky(){
- rect(0,0,390,Y+3,grad(0,Y,'#46aefa','#98ddff','#ffefd1'));
- dot(287,Y-121,39,'#fffbdc');dot(287,Y-121,49,'#fffbdc44');
- for(let [x,y] of [[56,93],[315,74],[144,125],[345,157]]){
- for(let i=0;i<5;i++)dot(x+i*15-30,Y-y,22,'#ffffff87',4+12*Math.sin(i*.78))}
- for(let i=0;i<26;i++){
- let x=i*16-8,h=17+(i*47)%54;
- rect(x,Y-h,15,h,'#88b5c9');rect(x,Y-h,4,h,'#b5d6d9');
- for(let j=6;j<h;j+=6)rect(x+6,Y-h+j,8,2,'#d2ebea')}
- local(195-(pos-2.5)*3,Y,1,()=>{
- for(let side of [-1,1]){
- for(let i=0;i<6;i++){let x=side*(2+i*2);
- line('#548da1',2.6,x,0,x*.65,-56,x*2.8,-112);
- line('#fffef0',1.6,x-1,0,x*.65-1,-56,x*2.8-1,-112)}
- }
- let g=c.createRadialGradient(-9,-132,2,0,-120,28);g.addColorStop(0,'#fffbd2');g.addColorStop(.42,'#ffd24b');g.addColorStop(.8,'#dc8c19');g.addColorStop(1,'#90512d');dot(0,-120,24,g);
- for(let i=-3;i<=3;i++)line('#fffdde',1.6,i*3,-87,i*9,-112);
- for(let i=0;i<4;i++)dot(0,-86-i*5,12+i*3,'#fffcee',1.6);
- });
-}
-const X=l=>(l-2.5)*111;
-let cam;
-const sx=(x,s)=>195+(x-cam)*s;
-function strip(a,b,s,t,color){poly(color,sx(a,s),Y+F*s,sx(b,s),Y+F*s,sx(b,t),Y+F*t,sx(a,t),Y+F*t)}
-function street(){
- cam=X(pos)*.95;
- rect(0,Y,390,H-Y,grad(Y,H,'#acc5cb','#647a90','#485c72'));
- for(let side of [-1,1]){
- strip(side*222,side*800,0,2.2,'#91c686');
- strip(side*222,side*343,0,2.2,'#e4d7c1');
- strip(side*218,side*226,0,2.2,'#fcf4dc');
- strip(side*209,side*212,0,2.2,white);
- strip(side*2,side*4,0,2.2,'#ffd664');
- }
- for(let i=28;i>=-1;i--){
- let z=i*5-dist%5;if(z< -4.5)continue;let s=8/(8+z),t=8/(10+z);
- for(let side of [-1,1]){
- strip(side*109,side*113,s,t,'#fffff0');
- strip(side*222,side*343,s,s*.997,'#b9ab97');
- strip(side*218,side*226,s,t,'#6a8691')}
- }
-}
-function building(i,side,z){
- const s=8/(z+8),t=8/(z+21),a=sx(side*367,s),b=sx(side*367,t),h=450+(i*131)%480;
- if(side>0&&b>390||side<0&&b<0)return;
- let color=['#f2c395','#efeee2','#97c4d5','#ffdbb0'][i%4];
- function panel(x,w,top,bot,col){poly(col,sx(side*367,x),Y+(F-top)*x,sx(side*367,w),Y+(F-top)*w,sx(side*367,w),Y+(F-bot)*w,sx(side*367,x),Y+(F-bot)*x)}
- panel(s,t,h,0,color);
- for(let j=64;j<h-35;j+=48){
- panel(s,t,j+31,j,'#45829f');panel(s,t,j+5,j,'#285777')}
- for(let j=0;j<10;j++){let u=8/(8+z+j*1.3);panel(u,u*.985,h,0,color)}
- panel(s,t,58,0,'#254b64');panel(s,t,58,47,i%2?'#f36437':'#1bb7ad');
- rect(a,Y+(F-h)*s,side*260*s,h*s,side==1?'#d9a183':'#ffe3ba');
-}
-function tree(i){
- rect(-5,-104,10,104,'#76534a',3);
- dot(0,-109,37,'#20736a',49);dot(-13,-119,29,'#359469',38);dot(9,-128,26,'#7bbd50',33);dot(-2,-147,18,'#a7d94d');
-}
-function lamp(side){
- line(ink,4,0,0,0,-172,-side*12,-186,-side*55,-186);rect(-side*53-15,-189,30,7,ink,3);rect(-side*53-11,-184,22,3,white,1)
-}
-function car(o){
- let front=o.speed<0,a=o.color;
- dot(0,0,55,'#18344866',11);
- for(let x of [-36,24])rect(x,-23,12,26,'#152739',4);
- rect(-38,-66,76,49,a,15);rect(-32,-61,64,28,'#123451',9);
- poly('#437495',-27,-58,26,-58,30,-42,-19,-49);
- for(let side of [-1,1])rect(side*46-6,-41,12,7,a,3);
- rect(-45,-39,90,35,a,8);rect(-41,-12,82,7,'#243c50',3);
- rect(-40,-36,80,3,'#ffffff88',2);
- for(let x of [-40,20])rect(x,-31,20,9,front?'#fff7be':'#ba203a',3);
- rect(-14,-20,28,10,'#f4f1dc',2);txt('01 KZ',0,-12,7,ink);
- if(a=='#ffb925'){rect(-16,-74,32,11,orange,3);txt('TAXI',0,-65,9,ink)}
-}
-function customer(){
- dot(0,0,50,'#c7ff59aa',13);line(ink,10,-10,0,-6,-36,7,-36,10,0);
- rect(-16,-73,32,42,'#f65845',10);dot(0,-85,14,'#fdb583');dot(-1,-94,15,ink,8);
- line('#f65845',8,11,-65,26,-78,29,-92);dot(29,-94,5,'#fdb583');
-}
-function rider(){
- let jump=air?Math.sin(air/.72*pi)*127:0;
- local(sx(X(pos),1),foot,1,()=>{
- dot(0,0,43-jump*.12,'#0b1f384f',11);
- c.translate(0,-jump);c.rotate((lane-pos)*.21);
- rect(-8,-33,16,36,'#0c1b2b',8);rect(-3,-23,6,23,'#3b4854',3);
- line(ink,10,0,-28,13,-78,11,-113);line(ink,7,-43,-112,47,-112);
- rect(-13,-31,32,11,'#16c8b8',4);rect(-10,-26,20,7,'#ff473f',3);
- line('#182d43',18,9,-82,19,-55,12,-38);line('#334b69',19,-10,-81,-16,-54,-9,-30);
- for(let [x,y] of [[12,-38],[-9,-30]]){rect(x-9,y-4,20,11,'#fbfaf0',5);rect(x-8,y+2,19,4,'#aecbdb',2)}
- c.translate(0,brake?6:Math.sin(clock*7)*1.1);
- rect(-24,-132,48,59,'#153b54',15);
- for(let side of [-1,1]){
- line('#144759',17,side*18,-125,side*35,-101,side*43,-113);dot(side*43,-113,7,ink)}
- rect(-33,-134,66,62,'#9b4125',9);rect(-30,-134,60,56,orange,7);
- rect(-30,-130,60,10,'#ffb343',3);rect(-30,-119,60,3,'#c14a24');rect(-28,-87,56,4,'#ffdf98');
- poly(white,-3,-115,10,-115,2,-105,11,-105,-8,-90,-3,-101,-11,-101);
- dot(0,-151,24,ink,22);rect(-22,-174,44,30,'#05b9b6',13);rect(-19,-173,38,11,'#68ece0',6);
- rect(-17,-150,34,6,'#194864',3);rect(-6,-149,12,4,white,2)
- })
-}
-function act(a){
- if(mode!=='run'){
- if(mode==='end')reset();mode='run';return}
- if(a==='up'&&!air)air=.72;
- if(a==='down')brake=1.25;
- lane=Math.max(0,Math.min(5,lane+(a==='left'?-1:a==='right'?1:0)))
-}
-let touch;
-canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);touch=[e.clientX,e.clientY,e.pointerId]};
-canvas.onpointercancel=()=>touch=null;
-canvas.onpointerup=e=>{
- if(!touch||touch[2]!==e.pointerId)return;
- let x=e.clientX-touch[0],y=e.clientY-touch[1];touch=null;
- if(Math.max(Math.abs(x),Math.abs(y))<17){
- if(mode!=='run')act();else if(e.clientY<76)mode='pause';return}
- act(Math.abs(x)>Math.abs(y)?x<0?'left':'right':y<0?'up':'down')
-};
-onkeydown=e=>{if(e.repeat)return;if(e.code==='Space'&&mode==='run')mode='pause';else if(e.code==='Space'||e.key.startsWith('Arrow'))act(e.key.slice(5).toLowerCase())};
-document.onvisibilitychange=()=>{if(document.hidden&&mode==='run')mode='pause'};
-function notice(s){msg=s;ttl=1.35}
-function update(dt){
- if(mode!=='run')return;
- clock+=dt;air=Math.max(0,air-dt);brake=Math.max(0,brake-dt);ttl-=dt;
- pos+=(lane-pos)*(1-Math.exp(-dt*14));
- const target=stops.find(o=>!o.passed);
- let speed=brake?2.5:target&&Math.abs(target.z-dist)<9?5:9;
- vel+=(speed-vel)*(1-Math.exp(-dt*3));dist+=vel*dt;
- for(let o of cars){
- o.z+=o.speed*dt;let gap=o.z-dist;
- if(!o.hit&&Math.abs(gap)<1.7&&Math.abs(o.l-pos)<.53&&!(air>.17&&air<.55)){
- o.hit=true;hits++;vel=1;brake=.65;notice('Задел машину')}
- }
- if(target&&dist>=target.z-2){
- if(Math.abs(pos-target.l)<.46){done++;target.passed=true;notice('Доставлено  +1')}
- else if(dist>target.z+2){target.passed=true;notice('Пропустил клиента')}
- }
- if(dist>=330){dist=330;mode='end'}
-}
-function draw(){
- sky();street();let queue=[];
- function put(z,x,fn){if(z> -3.2&&z<135){let s=8/(8+z);queue.push([z,()=>local(sx(x,s),Y+F*s,s,fn)])}}
- for(let i=Math.floor(dist/14)+10;i>=Math.floor(dist/14)-1;i--){
- let z=i*14-dist;
- for(let side of [-1,1]){
- if(z> -5&&i>=0)building(i,side,z);
- put(z,side*334,tree);put(z+7,side*339,tree);
- if(!(i%2))put(z+4,side*222,()=>lamp(side))
- }}
- for(let o of cars)put(o.z-dist,X(o.l),()=>car(o));
- let next=stops.find(o=>!o.passed);
- if(next){
- let gap=next.z-dist;
- put(gap,X(next.l),customer);
- let s=8/(gap+8);
- if(gap<55&&gap>0){
- let x=Math.max(29,Math.min(361,sx(X(next.l),s))),y=Y+(F-110)*s-26;
- rect(x-26,y-24,52,26,lime,10);txt(Math.ceil(gap)+' м',x,y-6,14,ink);
- poly(lime,x-7,y,x+7,y,x,y+7)}
- }
- queue.push([0,rider]);queue.sort((a,b)=>b[0]-a[0]).forEach(o=>o[1]());
- rect(15,19,116,43,ink,15);txt(Math.floor(dist)+' м',73,47,21);
- rect(242,19,82,43,ink,15);rect(254,34,15,14,orange,3);line(white,2,258,35,258,31,265,31,265,35);txt(done+'/3',296,47,19);
- if(mode==='run'){
- rect(332,19,43,43,ink,15);for(let x of [347,356])rect(x,33,5,15,white,2)}
- rect(17,72,356,5,'#17476855',3);rect(17,72,356*dist/330,5,lime,3);
- for(let o of stops)dot(17+356*o.z/330,74,4,white);
- if(mode==='run'){
- let label=ttl>0?msg:next?(next.l?'Справа  ↗':'↖  Слева')+'   '+Math.max(0,Math.ceil(next.z-dist))+' м':'Финиш';
- rect(89,96,212,37,ink,18);txt(label,195,121,17,lime);
- rect(122,H-80,146,44,ink,22);txt(Math.round(vel*3.6)+' км/ч',195,H-51,21);
- }else{
- rect(0,H-226,390,226,grad(H-226,H-32,'#0c253900','#0c2539ef'));
- let title=mode==='end'?'Доставлено '+done+' из 3':mode==='pause'?'Пауза':'ASTANA RUSH';
- txt(title,195,H-137,31);
- txt(mode==='end'?'Столкновений — '+hits:'← → Полосы     ↑ Прыжок     ↓ Тормоз',195,H-107,15);
- rect(49,H-86,292,58,lime,24);
- txt(mode==='end'?'Ещё раз':mode==='pause'?'Продолжить':'Начать доставку',195,H-49,21,ink)
- }
-}
-let last=performance.now();
-function loop(t){update(Math.min(.06,(t-last)/1000));last=t;draw();requestAnimationFrame(loop)}
-requestAnimationFrame(loop)
-</script></html>
+<!DOCTYPE html>
+<html lang="ru" data-leaderboard="off">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#2a86d4">
+  <title>Astana Rush Scooter</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="description" content="Беги по улицам Астаны, доставляй заказы и прыгай по крышам машин. Бесплатная игра прямо в браузере телефона.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Astana Rush">
+  <meta property="og:title" content="Astana Rush — курьер Астаны">
+  <meta property="og:description" content="Беги по улицам Астаны, доставляй заказы и прыгай по крышам машин. Играй бесплатно прямо в браузере!">
+  <meta property="og:url" content="https://daurenj.github.io/Astana-Rush-Scooter/">
+  <meta property="og:image" content="https://daurenj.github.io/Astana-Rush-Scooter/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="ru_RU">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://daurenj.github.io/Astana-Rush-Scooter/og.jpg">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Astana Rush">
+  <meta name="claude:search" content="Astana Rush — мобильный 3D-раннер в духе бесконечного бега по улицам Астаны, этап 1: базовая механика. Парень в голубой худи с жёлтым рюкзаком бежит по трёхполосной дороге, свайпами меняет полосу, прыгает и делает подкат. Вертикальный экран, яркая стилизованная графика.">
+  <script src="./src/telegram-bridge.js?v=63.4"></script>
+  <style>
+    html.telegram-mini-app body { box-sizing:border-box; height:var(--ar-tg-height,100%); padding:var(--ar-tg-top,0px) var(--ar-tg-right,0px) var(--ar-tg-bottom,0px) var(--ar-tg-left,0px); }
+    html.telegram-mini-app :is(#loader,#recovery) { inset:var(--ar-tg-top,0px) var(--ar-tg-right,0px) auto var(--ar-tg-left,0px); height:calc(var(--ar-tg-height,100vh) - var(--ar-tg-top,0px) - var(--ar-tg-bottom,0px)); box-sizing:border-box; }
+    html.telegram-mini-app #loader .lwrap { width:min(82%,380px); max-height:100%; }
+    html.telegram-mini-app #loader img { width:min(100%, calc(var(--ar-tg-height,100vh) * .46)); margin-inline:auto; }
+    html, body { margin: 0; height: 100%; background: #0f1a2a; overflow: hidden; }
+    #loader { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; color: #fff; text-align: center;
+      background: radial-gradient(120% 80% at 50% 30%, #2a86d4, #0c3f74 70%); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; transition: opacity .45s; }
+    #loader.hide { opacity: 0; pointer-events: none; }
+    #loader .lwrap { width: min(82vw, 380px); }
+    #loader .lt { font-size: clamp(34px, 10vw, 48px); font-weight: 900; letter-spacing: .02em; text-shadow: 0 3px 0 #0b3a66; margin-bottom: 14px; }
+    #loader .lt span { color: #ffc928; }
+    #loader img { display: block; width: 100%; height: auto; border-radius: 28px; box-shadow: 0 12px 34px rgba(0,0,0,.35); animation: lbob 2.4s ease-in-out infinite; }
+    #loader .lbar { height: 14px; margin-top: 22px; border-radius: 8px; background: rgba(255,255,255,.22); overflow: hidden; }
+    #loader .lbar i { display: block; height: 100%; width: 0; border-radius: 8px; background: linear-gradient(90deg, #ffd640, #ffb300); }
+    #loader .lpct { margin-top: 8px; font-weight: 800; font-size: 15px; }
+    #loader .ltip { min-height: 2.6em; margin-top: 10px; font-size: 15px; opacity: 1; transition: opacity .25s; color: #dbeeff; }
+    @keyframes lbob { 50% { transform: translateY(-6px); } }
+    #loader .lwrap{max-height:100%;box-sizing:border-box;padding:8px 0;overflow:auto}
+    #loader .lt{font-size:clamp(28px,8vw,42px);margin-bottom:8px}
+    #loader .lwrap img,html.telegram-mini-app #loader .lwrap img{width:min(72%,240px,30dvh);margin-inline:auto;border-radius:20px}
+    #loader .lbar{margin-top:12px}
+    html[data-leaderboard="off"] :is(#loadingTop,#menuTop,#pTop,#oTop,#oRank,#oName) {display:none!important}
+    #loadingTop{margin:10px auto 0;padding:9px 12px;background:#0b274aa6;border:1px solid #81b7d955;border-radius:14px;text-align:left}
+    #loadingTop h2{font-size:13px;color:#ffdf79;margin:0 0 5px;font-weight:800;text-align:center}
+    #loadingTopRows{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+    #loadingTopRows li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:6px;align-items:center;font-size:12px;min-height:23px;border-bottom:1px solid #dbeeff18}
+    #loadingTopRows li:last-child{border-bottom:0}
+    #loadingTopRows li b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #loadingTopRows li span:last-child{font-variant-numeric:tabular-nums;color:#97f3e8;font-weight:800;white-space:nowrap}
+    #loadingTopRows li:nth-child(-n+3) span:first-child{color:#ffdf79;font-weight:900}
+    #loadingTopStatus{font-size:11px;color:#c1d6e8;text-align:center;margin:5px 0 0}
+    #loadingTopStatus[hidden]{display:none}
+    #loader .ltip{font-size:12px;min-height:0;margin-top:7px}
+    @media(max-height:560px){#loader .lwrap img,html.telegram-mini-app #loader .lwrap img{width:min(54%,130px,23dvh)}#loader .ltip{display:none}}
+    @media (prefers-reduced-motion: reduce) { #loader img { animation: none; } }
+    #iosInstall[hidden], #menuInstall[hidden], #coinsBox[hidden], #delivBox[hidden] { display: none !important; }
+    body { display: flex; align-items: center; justify-content: center;
+      touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    #game { position: relative; overflow: hidden; background: #8fc6ef; }
+    #game canvas { display: block; }
+    .pill { position: absolute; top: 14px; padding: 6px 12px; border-radius: 12px;
+      background: rgba(10, 25, 45, 0.55); color: #fff; font-weight: 800; font-size: 20px; pointer-events: none; }
+    #dist { left: 64px; }
+    #pauseBtn { position: absolute; top: 12px; left: 12px; width: 44px; height: 44px; border: 0; border-radius: 14px;
+      background: rgba(10, 25, 45, 0.55); color: #fff; font-size: 18px; font-weight: 900; cursor: pointer; }
+    #pauseBtn:focus-visible, .big:focus-visible { outline: 3px solid #f2c230; outline-offset: 3px; }
+    #best { position: absolute; top: 52px; left: 66px; color: #fff; font-size: 13px; font-weight: 700;
+      text-shadow: 0 1px 3px rgba(0,0,0,.6); pointer-events: none; }
+    #coinsBox { right: 14px; display: flex; align-items: center; gap: 8px; }
+    .coin { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe27a, #f2b51c 60%, #c98a0c);
+      color: #8a5a00; font-size: 15px; display: grid; place-items: center; font-weight: 900; }
+    #place { position: absolute; top: 96px; left: 50%; transform: translate(-50%, -8px); opacity: 0; transition: opacity .5s, transform .5s;
+      text-align: center; color: #fff; pointer-events: none; text-shadow: 0 2px 6px rgba(0,20,40,.55); width: 100%; }
+    #place b { display: block; font-size: 26px; font-weight: 900; letter-spacing: .06em; }
+    #place span { font-size: 14px; font-weight: 600; opacity: .95; }
+    #place.show { opacity: 1; transform: translate(-50%, 0); }
+    #timer { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 6px 16px; border-radius: 14px;
+      background: rgba(10, 25, 45, 0.6); color: #fff; font-weight: 900; font-size: 26px; font-variant-numeric: tabular-nums; pointer-events: none; }
+    #timer.low { background: rgba(200, 40, 30, 0.85); animation: beat .5s infinite alternate; }
+    @keyframes beat { to { transform: translateX(-50%) scale(1.08); } }
+    #earnBox { top: 12px; right: 14px; display: flex; flex-direction: column; align-items: flex-end; padding: 6px 12px; line-height: 1.1; }
+    #earnBox .sum { display: flex; align-items: center; gap: 8px; }
+    #earnBox b { font-size: 20px; color: #fff; font-variant-numeric: tabular-nums; }
+    #earnBox small { font-size: 12px; font-weight: 700; opacity: .85; }
+    #earnBox.pop { animation: earnPop .5s ease-out; }
+    @keyframes earnPop { 30% { transform: scale(1.18); } }
+    #delivBox { top: 56px; right: 14px; display: flex; align-items: center; gap: 8px; font-size: 18px; }
+    .box { width: 18px; height: 16px; border-radius: 3px; background: #f6c21c; box-shadow: inset 0 4px 0 #d9a514; }
+    #bonus { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); color: #ffe66b; font-weight: 900; font-size: 18px;
+      text-shadow: 0 2px 4px rgba(0,0,0,.6); opacity: 0; pointer-events: none; white-space: nowrap; }
+    #bonus { width: max-content; max-width: 88%; white-space: normal; text-align: center; text-wrap: balance; }
+    #bonus.bad { color: #ff7a6b; }
+    #power { position: absolute; top: 96px; left: 14px; padding: 6px 12px; border-radius: 12px; background: #1fa64a; color: #fff;
+      font-weight: 900; font-size: 18px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+    #power.show { opacity: 1; }
+    #power.ending { animation: powEnd .4s steps(2) infinite; }
+    @keyframes powEnd { 50% { background: #e0453a; } }
+    #guard { position: absolute; top: 74px; right: 14px; padding: 4px 10px; border-radius: 10px; background: rgba(13,58,99,.55); color: #ffb3a8;
+      font-weight: 800; font-size: 13px; pointer-events: none; }
+    #guard.ready { color: #9fe8ff; }
+    /* SMS ДЧС — как уведомление на телефоне */
+    #sms { position: absolute; left: 50%; top: 68px; width: min(92%, 380px); transform: translate(-50%, calc(-100% - 110px)); visibility: hidden; padding: 10px 14px;
+      border-radius: 16px; background: rgba(250, 250, 252, .96); color: #1b1f24; box-shadow: 0 8px 24px rgba(0,0,0,.3);
+      font-size: 14px; line-height: 1.3; transition: transform .35s cubic-bezier(.2,.9,.3,1.2), visibility 0s .35s; pointer-events: none; z-index: 6; }
+    #sms.show { transform: translate(-50%, 0); visibility: visible; transition: transform .35s cubic-bezier(.2,.9,.3,1.2), visibility 0s; }
+    #sms b { display: block; color: #c62828; font-size: 13px; margin-bottom: 2px; }
+    /* поворот: большая стрелка; зелёная — уже в нужной стороне */
+    #turnSign { position: absolute; left: 50%; top: 22%; transform: translate(-50%, -8px) scale(.9); padding: 10px 18px; border-radius: 16px;
+      background: #1f5fb0; color: #fff; font-weight: 900; font-size: 22px; white-space: nowrap; opacity: 0; transition: opacity .2s, transform .2s;
+      box-shadow: 0 6px 18px rgba(0,0,0,.3); pointer-events: none; border: 3px solid #fff; }
+    #turnSign.show { opacity: 1; transform: translate(-50%, 0) scale(1); animation: turnPulse .7s ease-in-out infinite; }
+    #turnSign.ok { background: #1fa64a; }
+    @keyframes turnPulse { 50% { transform: translate(-50%, 0) scale(1.06); } }
+    #turnFade { position: absolute; inset: 0; background: #0b1420; opacity: 0; pointer-events: none; z-index: 5; }
+    #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 7; }
+    #flash.on { animation: camflash .45s ease-out; }
+    @keyframes camflash { 0% { opacity: .95; } 100% { opacity: 0; } }
+    #dvHint { position: absolute; left: 50%; top: 150px; transform: translate(-50%, -6px); max-width: 94%; padding: 7px 14px; border-radius: 14px;
+      background: #f6c21c; color: #0d3a63; font-weight: 900; font-size: 14px; text-align: center; opacity: 0; pointer-events: none;
+      transition: opacity .25s, transform .25s; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+    #dvHint.show { opacity: 1; transform: translate(-50%, 0); animation: nudge 1s ease-in-out infinite; }
+    @keyframes nudge { 50% { transform: translate(calc(-50% + 6px), 0); } }
+    #bonus.pop { animation: pop 1.6s ease-out; }
+    @keyframes pop { 0% { opacity: 0; transform: translate(-50%, 8px) scale(.8); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.1); }
+      70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -14px); } }
+    /* стартовый экран */
+    #game.menu .pill, #game.menu #timer, #game.menu #best, #game.menu #pauseBtn, #game.menu #hint, #game.menu #place, #game.menu #dvHint, #game.menu #power, #game.menu #guard, #game.menu #sms, #game.menu #turnSign, #game.menu #earnBox { display: none; }
+    #menu { position: absolute; inset: 0; display: none; flex-direction: column; justify-content: space-between; align-items: center;
+      padding: 9vh 20px 7vh; color: #fff; text-align: center; pointer-events: none;
+      background: linear-gradient(180deg, rgba(6,40,80,.55), rgba(6,40,80,0) 38%, rgba(6,40,80,0) 62%, rgba(6,40,80,.6)); }
+    #game.menu #menu { display: flex; }
+    #menu h1 { margin: 0; font-size: clamp(40px, 12vw, 60px); line-height: 1.02; font-weight: 900; letter-spacing: .02em;
+      text-shadow: 0 3px 0 #0b5c8f, 0 6px 18px rgba(0,0,0,.35); }
+    #menu h1 span { color: #f6c21c; }
+    #menu .sub { margin: 10px 0 0; font-size: 16px; font-weight: 700; opacity: .95; }
+    #menuBest { margin: 6px 0 0; font-size: 15px; font-weight: 700; color: #ffe27a; min-height: 1em; }
+    .big { pointer-events: auto; width: min(86%, 340px); min-height: 64px; border: 0; border-radius: 20px; background: #f6c21c; color: #0d3a63;
+      font-size: 26px; font-weight: 900; letter-spacing: .05em; cursor: pointer; box-shadow: 0 6px 0 #c99a10, 0 14px 30px rgba(0,0,0,.3); }
+    .l2 { display: block; font-size: .62em; font-weight: 700; opacity: .8; letter-spacing: 0; text-transform: none; line-height: 1.15; }
+    .menuBtns.icons button { font-size: 30px; }
+    #menuMis[hidden] { display: none !important; }
+    .big small { display: block; font-size: 13px; letter-spacing: .02em; font-weight: 700; opacity: .8; }
+    .big:active { transform: translateY(3px); box-shadow: 0 3px 0 #c99a10; }
+    #menu .ctrl { margin: 12px 0 0; font-size: 13px; opacity: .9; }
+    .soundBtn { pointer-events: auto; min-height: 44px; padding: 0 16px; border: 0; border-radius: 14px; font-size: 15px; font-weight: 800;
+      cursor: pointer; background: rgba(10, 25, 45, 0.55); color: #fff; }
+    .soundBtn[aria-pressed="false"] { opacity: .7; }
+    .soundBtn:focus-visible { outline: 3px solid #f2c230; outline-offset: 3px; }
+    #menu .soundBtn { position: absolute; top: 14px; right: 14px; }
+    #pause .soundBtn { margin-top: 12px; width: 100%; font-size: 22px; background: #eef5fb; color: #10233d; }
+    #pause { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(8, 20, 38, 0.55); }
+    #pause[hidden] { display: none; }
+    #pause .gearBtn { position: static; display: block; width: 100%; min-height: 44px; margin-top: 8px; background: #eef5fb; color: #10233d; font-size: 22px; }
+    #menu .gearBtn { min-height: 44px; min-width: 48px; font-size: 22px; background: rgba(10, 25, 45, 0.55); }
+    #menu .soundBtn { min-width: 48px; font-size: 20px; padding: 0 12px; }
+    /* карточка итогов сверху — внизу виден курьер (при рекорде он радуется) */
+    #over { position: absolute; inset: 0; display: grid; justify-items: center; align-items: start; padding-top: 64px;
+      background: linear-gradient(180deg, rgba(8, 20, 38, 0.6) 55%, rgba(8, 20, 38, 0.05)); }
+    #over[hidden] { display: none; }
+    .card { width: min(84%, 340px); padding: 20px 22px; border-radius: 22px; background: #fff; color: #10233d; text-align: center;
+      box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+    .card h2 { margin: 0 0 4px; font-size: 30px; line-height: 1.05; }
+    .card .new { color: #d9822b; font-weight: 800; margin: 0 0 6px; }
+    .rows { margin: 12px 0 16px; display: grid; gap: 6px; }
+    .rows div { display: flex; justify-content: space-between; font-size: 17px; padding: 8px 14px; border-radius: 12px; background: #eef5fb; }
+    .rows b { font-size: 19px; }
+    #again { width: 100%; min-height: 56px; border: 0; border-radius: 16px; background: #19a6dc; color: #fff;
+      font-size: 22px; font-weight: 900; letter-spacing: .04em; cursor: pointer; }
+    #again:focus-visible { outline: 3px solid #f2c230; outline-offset: 3px; }
+    #hint { position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%); width: max-content; max-width: 90%;
+      padding: 10px 16px; border-radius: 14px; background: rgba(10, 25, 45, 0.6); color: #fff;
+      font-size: 15px; line-height: 1.5; text-align: center; pointer-events: none; transition: opacity .6s; }
+    #hint.hide { opacity: 0; }
+    @media (prefers-reduced-motion: reduce) { #hint, #place { transition: none; } #timer.low, #bonus.pop, #dvHint.show, #turnSign.show { animation: none; } #bonus.pop { opacity: 1; } }
+    /* Astana Rush — бирюзовая навигация, янтарные кнопки */
+    #game { --navy:#092540; --aqua:#65f3e0; --amber:#ffd052; container-type:inline-size; }
+    #game.menu #runBar,#game.menu #bonus,#menuBest:empty,#menu .dot[hidden],#over .dot[hidden] {display:none}
+    #menu {padding:clamp(40px,7vh,88px) 14px max(3vh,env(safe-area-inset-bottom));background:linear-gradient(#061b37df,#063b6266 23%,transparent 43% 56%,#04234495 72%,#061a35f7)}
+    #menu h1 {font-size:clamp(38px,12cqw,66px);font-weight:1000;line-height:.91;letter-spacing:-.045em;transform:skewX(-9deg);text-shadow:0 3px #08799c,0 6px #062d50,0 10px 20px #00183099}
+    #menu h1 span {position:relative;font-size:1.28em;color:var(--amber);text-shadow:0 3px #d67421,0 6px #062d50,0 10px 19px #00183099}
+    #menu .sub {margin-top:13px;letter-spacing:.07em;font-size:14px;text-shadow:0 1px 4px #001529}
+    #menu .stats {display:flex;justify-content:center;gap:5px;margin-top:9px}
+    #menu .stats p {font-size:13px;margin:0;padding:5px 10px;background:#051d36d9;color:white;border:1px solid #d8fcff40;border-radius:20px}
+    #menu .stats #menuWallet {color:var(--amber)}
+    #menu .gearBtn {top:10px;left:10px;background:#0b2949cc;border:1px solid #ffffff35}
+    #menu .menuBtns {width:min(94%,354px);margin:0 0 13px}
+    #menu .menuBtns button {position:relative;display:grid;justify-items:center;align-content:center;gap:4px;background:#0c2949ee;border:1px solid #a2edff4a;box-shadow:inset 0 2px #ffffff0a,0 4px 10px #06172740;color:white;font-size:clamp(11px,3.5cqw,15px);min-height:72px}
+    #menu .menuBtns svg {stroke:var(--aqua);fill:none;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round;width:24px}
+    #menu .menuBtns .l2,#over .l2 {font-size:11px;font-weight:600;opacity:.8}
+    #menu .dot {position:absolute;top:-6px;right:4px;line-height:20px}
+    #menu .menuBtns.icons button {font-size:12px;padding-inline:2px}
+    #menu .menuBtns button:active {background:#066d81;transform:translateY(2px)}
+    #start,#again {width:min(94%,354px);color:var(--navy);background:linear-gradient(#ffe784,#ffc539);box-shadow:0 4px #c27617,0 9px 23px #00152b50;border-radius:17px}
+    #start:active,#again:active {transform:translateY(3px);box-shadow:0 1px #c27617}
+    #runBar {position:absolute;inset:9px 8px auto;display:grid;grid-template-columns:44px 1fr auto 1.31fr;align-items:center;gap:4px;min-height:54px;padding:2px 9px 4px 3px;overflow:hidden;background:linear-gradient(120deg,#061f39f5,#0b3453e8);border:1px solid #dbffff45;border-radius:17px;box-shadow:0 4px 12px #00182b36;color:white;font-weight:850;font-variant-numeric:tabular-nums;pointer-events:none}
+    #runBar #pauseBtn,#runBar #timer,#runBar #best,#runBar #earnBox {position:static;transform:none;margin:0;padding:0;background:none;line-height:1.16}
+    #runBar #pauseBtn {display:grid;place-items:center;pointer-events:auto;background:#ffffff14;color:var(--aqua)}
+    #runBar #dist,#runBar #earn {font-size:clamp(13px,4.35cqw,21px);white-space:nowrap}
+    #runBar #best,#runBar #order {display:block;font-size:clamp(9px,2.75cqw,12px);color:#cae4f5;line-height:1.2;margin-top:3px}
+    #runBar #timer {font-size:clamp(19px,6cqw,29px);color:var(--aqua);font-weight:900;letter-spacing:-.035em}
+    #runBar #timer.low {animation:none;color:#ff998c}
+    #runBar #earnBox {display:flex;flex-direction:column;align-items:end;transform-origin:right}
+    #runBar .sum {gap:4px} #runBar .coin {width:17px;height:17px;font-size:12px}
+    #runBar #earn {color:var(--amber)} #runBar #earnBox.pop {animation:cash55 .34s ease-out}
+    @keyframes cash55 {40%{transform:scale(1.06)}}
+    #clockRail {position:absolute;bottom:0;left:0;right:0;height:3px;background:#ffffff23}
+    #clockRail i {display:block;background:var(--aqua);height:100%;transform-origin:left;transition:transform .22s}
+    #timer.low ~ #clockRail i {background:#ff796b}
+    #game #delivBox,#game #guard,#game #power {top:76px;padding:5px 9px;background:#082840e6;font-size:13px;line-height:17px;border-radius:11px}
+    #game #delivBox {left:10px;right:auto;gap:6px}
+    #game .box {width:14px;height:14px;border-radius:3px;box-shadow:inset 0 4px #e6a123}
+    #game #guard {right:10px}
+    #game #power {left:50%;transform:translateX(-50%);color:var(--aqua);width:max-content;max-width:56%;text-align:center}
+    #game #place {top:111px;max-width:94%;text-shadow:0 2px 6px #061d37}
+    #game #place b {font-size:clamp(17px,5.1cqw,24px)}
+    #game #place span {font-size:12px}
+    #game #bonus {top:112px;background:#052039ee;border-radius:13px;padding:8px 12px;font-size:15px;max-width:80%}
+    #game:has(#bonus.pop) #place,#game:has(#dvHint.show) #place {opacity:0}
+    #game #dvHint {display:flex;align-items:center;gap:10px;box-sizing:border-box;top:110px;width:max-content;max-width:94%;padding:8px 14px 10px 9px;background:#082a49f5;color:#fff;border:1px solid #ffe68b80;overflow:hidden;animation:none;--cue:var(--amber)}
+    #game #dvHint.ready {--cue:var(--aqua);border-color:#65f3e088}
+    #game #dvHint .direction {display:grid;place-items:center;min-width:32px;height:32px;background:var(--cue);color:var(--navy);font-size:22px;border-radius:10px}
+    #dvHint strong {color:var(--cue);white-space:nowrap;font-variant-numeric:tabular-nums}
+    #dvHint i {position:absolute;bottom:0;left:0;width:100%;height:3px;background:var(--cue);transform-origin:left;transition:transform .1s linear}
+    #game #over {padding:0;align-items:start;overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;background:linear-gradient(#061834cc,#06234055)}
+    #over .card {box-sizing:border-box;margin:clamp(10px,5vh,60px) auto 14px;width:min(94%,388px);padding:17px;border-radius:24px;background:linear-gradient(#0c3758,#071e37);border:1px solid #9dd7fa52;color:white}
+    .resultBrand {font-size:12px;font-weight:1000;font-style:italic;letter-spacing:.11em;color:white;margin-bottom:5px}
+    .resultBrand b {color:var(--amber)}
+    #over h2 {font-size:24px} #over .new {color:var(--amber)}
+    #over .rows {grid-template-columns:1fr 1fr;margin:12px 0 6px;gap:6px}
+    #over .rows div {min-width:0;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;padding:8px 10px;gap:3px;background:#ffffff0e;font-size:12px;color:#c3dceb}
+    #over .rows b {font-size:clamp(14px,4.5cqw,20px);color:white;overflow-wrap:anywhere}
+    #over .rows div:nth-child(-n+2) {background:#114e68}
+    #over .rows div:nth-child(-n+2) b {color:var(--aqua);font-size:22px}
+    #over #oWallet {background:#0c4a50;color:#93ffe0;margin:7px 0;font-size:14px}
+    #over #oMissions,#over #oRank {color:var(--amber);margin:4px auto;font-size:13px}
+    #game #over #oName {display:block;width:100%;min-height:42px;border:1px solid #62e8da80;border-radius:13px;background:#123950;color:#9af8e9;font:inherit;font-weight:750;overflow-wrap:anywhere}
+    #game #over #oName[hidden] {display:none}
+    #over #again {width:100%;margin:7px 0;min-height:52px}
+    #over #oShare,#over .menuBtns button {background:#ffffff13!important;color:#e5faff;border:1px solid #ffffff19;font-size:13px}
+    #over .menuBtns {margin-bottom:0;gap:4px} #over .menuBtns button {font-size:12px;padding:4px 1px}
+    @media(max-height:680px) {
+      #menu {padding-top:22px;padding-bottom:9px} #menu h1 {font-size:8vh}
+      #menu .menuBtns button {min-height:57px} #menu .menuBtns svg {width:19px}
+      #menu #start {min-height:54px} #menu #nyBadge {font-size:13px!important}
+      #over .card {padding:11px;margin-top:8px} #over .rows div {padding:5px 8px}
+    }
+    @container (max-width:345px) {
+      #runBar {inset:6px 4px auto;gap:2px;padding-right:4px}
+      #runBar .coin {display:none} #runBar #earn::after {content:" ₸"}
+      #runBar #earn,#runBar #dist {font-size:12px} #runBar #order {font-size:9px}
+    }
+    #shareStatus {color:var(--aqua);font-size:12px}
+    #over #toMenu {margin:10px 0 0;background:transparent;color:#cdf3ff;min-height:36px}
+    #over .menuBtns .dot {margin-left:2px;padding:0 3px}
+
+    #game.menu #delivBox {display:none}
+    #game:has(#over:not([hidden])) :is(#runBar,#delivBox,#guard,#bonus,#power,#place,#dvHint) {visibility:hidden}
+    @media(prefers-reduced-motion:reduce){
+      #game #bonus.pop {animation:none;opacity:1}
+      #runBar #earnBox.pop {animation:none}
+    }
+  </style>
+  <link rel="stylesheet" href="./src/interface.css?v=63.4">
+  <!-- экран загрузки: виден сразу, пока скачиваются движок, модели и звуки -->
+  <style>
+    #recovery {position:fixed;inset:0;z-index:999;background:#0f1a2af7;color:white;overflow:auto;text-align:center;font:16px/1.45 system-ui;padding:15vh 20px 20px}
+    #recovery>* {max-width:390px;margin:12px auto}
+    #recovery button {display:block;width:100%;border:0;border-radius:14px;padding:14px;background:#ffc928;color:#14243b;font:inherit;font-weight:700}
+    #recovery button+button {background:#e1ecf5}
+    #recovery pre {text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;user-select:text}
+  </style>
+  <section id="recovery" hidden role="alert">
+    <strong>ASTANA RUSH · v63.4</strong><p></p>
+    <button type="button"></button><button type="button"></button>
+    <details><summary></summary><pre></pre></details>
+  </section>
+  <div id="loader">
+    <div class="lwrap">
+      <div class="lt">ASTANA <span>RUSH</span></div>
+      <img src="icons/loading.jpg" alt="" width="720" height="720">
+      <div class="lbar"><i id="lfill"></i></div>
+      <div class="lpct" id="lpct">Загрузка… 0%</div>
+      <section id="loadingTop" aria-label="Топ-5 рейтинга">
+        <h2>🏆 Топ-5 · Дистанция</h2>
+        <ol id="loadingTopRows"></ol>
+        <p id="loadingTopStatus" role="status">Рейтинг загружается…</p>
+      </section>
+      <div class="ltip" id="ltip">Монеты добавляют время — собирай их!</div>
+    </div>
+  </div>
+  <script>
+  (function () {
+    var fill = document.getElementById('lfill'), pct = document.getElementById('lpct'), tip = document.getElementById('ltip');
+    var L = 'ru'; try { L = localStorage.getItem('astanaScooter.lang') || ''; } catch (e) {}
+    if (!L) { var n = (navigator.language || 'ru').toLowerCase(); L = n.indexOf('kk') === 0 ? 'kk' : /^(ru|uk|be)/.test(n) ? 'ru' : 'en'; }
+    var TIPS = {
+      ru: ['Держи палец на экране — курьер ускорится', 'Монеты добавляют время — собирай их!', 'В пробке беги по крышам машин', 'Карточка «Кэшбэк» притягивает монеты со всех полос',
+        'Кумыс и NOMAD ENERGY дают двойной прыжок: ↑↑ — выше, ↓ — вниз', 'Бауырсақ замедляет время', 'Инспектор отнимает время — уходи с дороги',
+        'Заказы отдавай у прилавков на тротуаре', 'В магазине прокачивай бонусы', 'Подбирай 👕 — переоденешься на бегу'],
+      kk: ['Саусағыңды басып тұр — курьер жылдамдайды', 'Тиындар уақыт қосады — жина!', 'Кептелісте көлік төбелерімен жүгір', '«Кэшбэк» картасы барлық жолақтан тиын тартады',
+        'Қымыз бен NOMAD ENERGY қос секіру береді: ↑↑ — биік, ↓ — төмен', 'Бауырсақ уақытты баяулатады', 'Инспектор уақытты алады — жолдан кет',
+        'Тапсырысты тротуардағы дүңгіршекте бер', 'Дүкенде бонустарды жетілдір', '👕 ал — жүгіріп келе жатып киім ауыстырасың'],
+      en: ['Hold the screen or press Shift to sprint', 'Coins add time — collect them!', 'In a traffic jam, run over car roofs', 'The Cashback card pulls coins from every lane',
+        'Kumys and NOMAD ENERGY give you a double jump: ↑↑ higher, ↓ drop', 'Baursak slows down time', 'The traffic cop takes your time — get off the road',
+        'Hand over orders at the sidewalk stalls', 'Upgrade bonuses in the shop', 'Grab 👕 to change clothes on the run']
+    };
+    if (L === 'kr') L = 'kk';
+    var tips = TIPS[L] || TIPS.ru;
+    var W = { ru: ['Загрузка… ', 'Поехали!'], kk: ['Жүктелуде… ', 'Кеттік!'], en: ['Loading… ', 'Let’s go!'] }[L] || ['Загрузка… ', 'Поехали!'];
+    var ti = Math.floor(Math.random() * tips.length); tip.textContent = tips[ti];
+    window.__astanaTelegramReady?.then(function () {
+      var pref; try { pref = localStorage.getItem('astanaScooter.lang'); } catch(e) {}
+      var n = window.__astanaTelegram?.language;
+      if (pref || !n || done) return;
+      n = n.toLowerCase(); L = n.indexOf('kk') === 0 ? 'kk' : /^(ru|uk|be)/.test(n) ? 'ru' : 'en';
+      tips = TIPS[L]; W = {ru:['Загрузка… ','Поехали!'],kk:['Жүктелуде… ','Кеттік!'],en:['Loading… ','Let’s go!']}[L];
+      ti %= tips.length; tip.textContent = tips[ti];
+    });
+    var tipT = setInterval(function () { ti = (ti + 1) % tips.length; tip.style.opacity = 0; setTimeout(function () { tip.textContent = tips[ti]; tip.style.opacity = 1; }, 250); }, 2600);
+    var shown = 0, real = 0, start = performance.now(), done = false;
+    // пока грузится код — полоса ползёт сама (до 25%), дальше — по настоящим файлам
+    function draw() {
+      if (done || failed) return;
+      var t = (performance.now() - start) / 1000, fake = 30 * (1 - Math.exp(-t / 4));
+      var want = Math.max(fake, 30 + real * 66);
+      shown += (want - shown) * 0.15;
+      fill.style.width = shown.toFixed(1) + '%'; pct.textContent = W[0] + Math.floor(shown) + '%';
+      requestAnimationFrame(draw);
+    }
+    const messages = {
+      ru: ['Не удалось запустить игру', 'WebGL 2 недоступен. Проверь аппаратное ускорение браузера или открой игру в другом браузере.', 'Игра загружается дольше обычного. Можно подождать или повторить запуск.', 'Графика временно недоступна. Ждём восстановления.', 'Игра остановлена из-за ошибки', 'Повторить запуск', 'Снизить качество и перезапустить', 'Подробности'],
+      kk: ['Ойын іске қосылмады', 'WebGL 2 қолжетімсіз. Браузердің аппараттық жеделдетуін тексер немесе басқа браузерді аш.', 'Жүктеу ұзаққа созылды. Күте тұр немесе қайта баста.', 'Графика уақытша қолжетімсіз. Қалпына келуін күтеміз.', 'Қате салдарынан ойын тоқтады', 'Қайта бастау', 'Сапаны төмендетіп, қайта бастау', 'Мәліметтер'],
+      en: ['Could not start the game', 'WebGL 2 is unavailable. Check browser hardware acceleration or try another browser.', 'Loading is taking longer than usual. Wait or retry.', 'Graphics interrupted. Waiting for recovery.', 'Game stopped after an error', 'Restart game', 'Restart at low quality', 'Details']
+    };
+    const msg = messages[L] || messages.ru;
+    const panel = document.getElementById('recovery');
+    const buttons = panel.querySelectorAll('button');
+    buttons[0].textContent = msg[5];
+    buttons[0].onclick = () => location.reload();
+    buttons[1].textContent = msg[6];
+    buttons[1].onclick = () => {
+      const url = new URL(location.href);
+      url.searchParams.set('q', '3');
+      location.replace(url.href);
+    };
+    panel.querySelector('summary').textContent = msg[7];
+    let timer, failed = false, lost = false;
+    function notice(kind, error) {
+      panel.querySelector('p').textContent = msg[kind];
+      const g = window.__game;
+      const details = ['Astana Rush v63.4', 'stage: ' + boot.stage];
+      if (g) details.push(g.state + ' / ' + g.avenue.mode + ' / ' + Math.floor(g.player.st.distance) + ' m / q' + g.perf.level);
+      if (error) details.push(String(error.stack || error).slice(0, 1600));
+      panel.querySelector('pre').textContent = details.join('\n');
+      panel.hidden = false;
+    }
+    const boot = window.__boot = {
+      stage: 'modules',
+      get failed() { return failed; },
+      get lost() { return lost; },
+      fail(error, kind = done ? 4 : 0) {
+        if (failed) return;
+        failed = true;
+        clearTimeout(timer);
+        clearInterval(tipT);
+        console.error(error);
+        notice(kind, error);
+        window.__game?.audio.suspend(true);
+      },
+      context(on) {
+        if (failed) return;
+        lost = on;
+        if (on) notice(3);
+        else { panel.hidden = true; watch(); }
+      }
+    };
+    function watch() {
+      clearTimeout(timer);
+      if (!done && !failed) timer = setTimeout(() => {
+        if (!lost && !done && !failed) notice(2);
+      }, 30000);
+    }
+    watch();
+    draw();
+    window.__loadProgress = function (k) { watch(); real = Math.max(real, Math.min(1, k)); };
+    window.__loadDone = function () {
+      if (done || failed) return; done = true; clearInterval(tipT); clearTimeout(timer); if (!lost) panel.hidden = true;
+      fill.style.width = '100%'; pct.textContent = W[1];
+      var el = document.getElementById('loader');
+      setTimeout(function () { el.classList.add('hide'); setTimeout(function () { el.remove(); }, 500); }, 250);
+    };
+  })();
+  </script>
+  <script type="importmap">{
+  "imports": {
+    "three": "./lib/three.module.min.js",
+    "three/addons/": "./lib/jsm/",
+    "./src/audio.js": "./src/audio.js?v=63.4",
+    "./src/motion-sfx.js": "./src/motion-sfx.js?v=63.4",
+    "./src/bake.js": "./src/bake.js?v=63.4",
+    "./src/carsprites.js": "./src/carsprites.js?v=63.4",
+    "./src/cityHumor.js": "./src/cityHumor.js?v=63.4",
+    "./src/city.js": "./src/city.js?v=63.4",
+    "./src/facadeLights.js": "./src/facadeLights.js?v=63.4",
+    "./src/config.js": "./src/config.js?v=63.4",
+    "./src/courier.js": "./src/courier.js?v=63.4",
+    "./src/districts.js": "./src/districts.js?v=63.4",
+    "./src/delivery.js": "./src/delivery.js?v=63.4",
+    "./src/runFx.js": "./src/runFx.js?v=63.4",
+"./src/juice.js": "./src/juice.js?v=63.4",
+"./src/batcher.js": "./src/batcher.js?v=63.4",
+"./src/lod.js": "./src/lod.js?v=63.4",
+"./src/railway.js": "./src/railway.js?v=63.4",
+"./src/warm.js": "./src/warm.js?v=63.4",
+    "./src/energy.js": "./src/energy.js?v=63.4",
+    "./src/slowTime.js": "./src/slowTime.js?v=63.4",
+    "./src/notices.js": "./src/notices.js?v=63.4",
+    "./src/revive.js": "./src/revive.js?v=63.4",
+    "./src/fleet.js": "./src/fleet.js?v=63.4",
+    "./src/events.js": "./src/events.js?v=63.4",
+"./src/paving.js": "./src/paving.js?v=63.4",
+"./src/expo.js": "./src/expo.js?v=63.4",
+    "./src/i18n.js": "./src/i18n.js?v=63.4",
+    "./src/steering.js": "./src/steering.js?v=63.4",
+    "./src/input.js": "./src/input.js?v=63.4",
+    "./src/bully.js": "./src/bully.js?v=63.4",
+    "./src/inspector.js": "./src/inspector.js?v=63.4",
+    "./src/install.js": "./src/install.js?v=63.4",
+    "./src/landmarks.js": "./src/landmarks.js?v=63.4",
+    "./src/plaza.js": "./src/plaza.js?v=63.4",
+    "./src/loadingTop.js": "./src/loadingTop.js?v=63.4",
+    "./src/lbui.js": "./src/lbui.js?v=63.4",
+    "./src/crowd.js": "./src/crowd.js?v=63.4",
+    "./src/leaderboard.js": "./src/leaderboard.js?v=63.4",
+    "./src/astana2.js": "./src/astana2.js?v=63.4",
+    "./src/cities.js": "./src/cities.js?v=63.4",
+    "./src/challenge.js": "./src/challenge.js?v=63.4",
+    "./src/tally.js": "./src/tally.js?v=63.4",
+    "./src/lrt.js": "./src/lrt.js?v=63.4",
+    "./src/backdrop.js": "./src/backdrop.js?v=63.4",
+    "./src/newRunner.js": "./src/newRunner.js?v=63.4",
+    "./src/flora.js": "./src/flora.js?v=63.4",
+    "./src/goods.js": "./src/goods.js?v=63.4",
+    "./src/taxiLook.js": "./src/taxiLook.js?v=63.4",
+    "./src/trucks.js": "./src/trucks.js?v=63.4",
+    "./src/rookie.js": "./src/rookie.js?v=63.4",
+    "./src/save.js": "./src/save.js?v=63.4",
+    "./src/photo.js": "./src/photo.js?v=63.4",
+    "./src/story.js": "./src/story.js?v=63.4",
+    "./src/tazy.js": "./src/tazy.js?v=63.4",
+    "./src/lighting.js": "./src/lighting.js?v=63.4",
+    "./src/cityExtras.js": "./src/cityExtras.js?v=63.4",
+    "./src/extrasState.js": "./src/extrasState.js?v=63.4",
+    "./src/festive.js": "./src/festive.js?v=63.4",
+    "./src/passport.js": "./src/passport.js?v=63.4",
+    "./src/guests.js": "./src/guests.js?v=63.4",
+    "./src/guests2.js": "./src/guests2.js?v=63.4",
+"./src/guests3.js": "./src/guests3.js?v=63.4",
+    "./src/chill.js": "./src/chill.js?v=63.4",
+    "./src/chillModel.js": "./src/chillModel.js?v=63.4",
+    "./src/khanStatue.js": "./src/khanStatue.js?v=63.4",
+    "./src/minersStatue.js": "./src/minersStatue.js?v=63.4",
+    "./src/buildings.js": "./src/buildings.js?v=63.4",
+    "./src/recordFlags.js": "./src/recordFlags.js?v=63.4",
+    "./src/main.js": "./src/main.js?v=63.4",
+    "./src/telegram-bridge.js": "./src/telegram-bridge.js?v=63.4",
+    "./src/newyear.js": "./src/newyear.js?v=63.4",
+    "./src/outfits.js": "./src/outfits.js?v=63.4",
+    "./src/parcelLocker.js": "./src/parcelLocker.js?v=63.4",
+    "./src/park.js": "./src/park.js?v=63.4",
+    "./src/people.js": "./src/people.js?v=63.4",
+    "./src/perf.js": "./src/perf.js?v=63.4",
+    "./src/player.js": "./src/player.js?v=63.4",
+    "./src/progress.js": "./src/progress.js?v=63.4",
+    "./src/toy.js": "./src/toy.js?v=63.4",
+    "./src/props.js": "./src/props.js?v=63.4",
+    "./src/retarget.js": "./src/retarget.js?v=63.4",
+    "./src/settings.js": "./src/settings.js?v=63.4",
+    "./src/share.js": "./src/share.js?v=63.4",
+    "./src/shop.js": "./src/shop.js?v=63.4",
+    "./src/track.js": "./src/track.js?v=63.4",
+    "./src/trees.js": "./src/trees.js?v=63.4",
+    "./src/turns.js": "./src/turns.js?v=63.4",
+    "./src/tutorial.js": "./src/tutorial.js?v=63.4",
+    "./src/venues.js": "./src/venues.js?v=63.4",
+    "./src/vehicleFx.js": "./src/vehicleFx.js?v=63.4",
+    "./src/weather.js": "./src/weather.js?v=63.4",
+    "./src/world.js": "./src/world.js?v=63.4"
+  }
+}</script>
+  <script>
+    // Модули и самые тяжёлые модели просим сразу, не дожидаясь, пока их по цепочке запросит код.
+    // Список модулей — из importmap выше, отдельно вести не надо.
+    (() => {
+      const later = /chillModel|telegram/, head = document.head;
+      const hint = (rel, href, as) => { const l = document.createElement('link'); l.rel = rel; if (as) { l.as = as; l.crossOrigin = 'anonymous'; } l.href = href; head.append(l); };
+      const map = JSON.parse(document.querySelector('script[type=importmap]').textContent).imports;
+      hint('modulepreload', map.three);
+      for (const k in map) if (k.startsWith('./src/') && !later.test(k)) hint('modulepreload', map[k]);
+      for (const f of ['hero', 'trees', 'models/b_lornament', 'models/b_rbrick']) hint('preload', 'assets/' + f + '.glb', 'fetch');
+    })();
+  </script>
+  <style>
+    #game #runBar #order[data-tier="express"] {color:#90fff2;font-weight:800}
+    #game #runBar #order[data-tier="vip"] {color:#ffdc74;font-weight:800}
+    #game #over #orderSummary {color:#a6f3ec;font-size:var(--caption);margin:7px 0;line-height:1.3}
+    #game #statusRow {grid-template-columns:auto minmax(0,1fr) auto}
+    #game #statusRow #power {justify-self:center;white-space:normal}
+  </style>
+  <style>
+    #game #menuProfile {display:block;pointer-events:auto;color:var(--aqua);background:none;border:0;font:inherit;font-weight:800;min-height:44px;width:100%;padding:0 3px;cursor:pointer}
+    #game #menuProfile:active {background:#ffffff20;border-radius:10px}
+  </style>
+<style>
+#game #delivBox{grid-area:1/1}
+#game #guard{grid-area:1/3}
+#game #power,#game #word{grid-area:1/2;justify-self:center}
+#game #word{display:flex;gap:3px;align-self:center;pointer-events:none}
+#game #word b{background:#09253de8;color:#adc2ce;border-radius:6px;min-width:clamp(18px,5.4vw,27px);font:900 clamp(13px,3.7vw,18px)/1.55 system-ui;text-align:center}
+#game #word .done{background:#58edda;color:#09253d}
+#game #word .next{color:white;box-shadow:inset 0 0 0 2px #ffce57}
+#game #power.show ~ #word,#game:has(#over:not([hidden])) #word{display:none}
+</style>
+<style>
+#game .menuContact{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;column-gap:12px;line-height:1.2}
+#game .menuContact a{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:#0b526f;font-size:clamp(13px,3.7cqw,15px);font-weight:600;text-underline-offset:3px;pointer-events:auto;touch-action:manipulation;user-select:text;-webkit-user-select:text}
+#game .menuContact a:focus-visible{outline:2px solid #ffe27a;outline-offset:2px}
+</style>
+<style>
+#cityMoment{position:absolute;bottom:calc(2% + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);width:max-content;max-width:90%;box-sizing:border-box;pointer-events:none;background:#092540e8;color:#fff;border:1px solid #8ce6da70;border-radius:13px;padding:7px 13px;text-align:center;font-size:13px;line-height:1.25;z-index:3}
+#cityMoment b,#cityMoment span{display:block}#cityMoment span{font-size:11px;color:#ffe27a;margin-top:3px;font-weight:600}
+#cityDetail[hidden],#cityMoment[hidden],#game.menu #cityMoment,#game:has(#pause:not([hidden])) #cityMoment,#game:has(#over:not([hidden])) #cityMoment{display:none}
+</style>
+</head>
+<body>
+  <div id="game" class="menu">
+    <div id="runBar">
+      <button id="pauseBtn" type="button" aria-label="Пауза"><svg width="18" height="20" viewBox="0 0 18 20" fill="currentColor" aria-hidden="true"><rect x="2" y="1" width="5" height="18" rx="2"/><rect x="11" y="1" width="5" height="18" rx="2"/></svg></button>
+      <div class="orderBox"><svg class="parcel" aria-hidden="true" viewBox="0 0 32 32"><path fill="#f3dcb4" d="M16 3 29 9v14L16 29 3 23V9Z"/><path fill="#d9b67f" d="M16 15 29 9v14L16 29Z"/><path fill="#fff1d3" d="M16 3 29 9 16 15 3 9Z"/><path fill="#c79a5a" d="m9 6 13 6v5l-3 1.400v-5L6 7.500Z"/></svg><small id="order"></small></div>
+      <div class="distance"><div id="dist">0 м</div><div class="bestLine"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 8 6 8M18 5h4q0 8-6 8M12 15v6M7 21h10"/></svg><span id="best"></span></div></div>
+      <div id="timer">0:55</div>
+      <div id="earnBox"><span class="sum"><span class="coin">₸</span><b id="earn">0</b></span></div>
+      <div id="clockRail"><i></i></div>
+    </div>
+    <div id="coinsBox" hidden><span id="coins">0</span></div>
+    <div id="statusRow">
+      <div id="delivBox" class="pill"><span class="box"></span><span id="deliv">0</span></div>
+      <div id="power" aria-live="polite"></div>
+      <span id="word"></span>
+      <div id="guard" role="img"></div>
+    </div>
+    <div id="runNotices">
+      <div id="bonus"></div>
+      <div id="dvHint"><b class="direction" aria-hidden="true"></b><span role="status"></span><strong aria-hidden="true"></strong><i></i></div>
+    </div>
+    <div id="streetTalk" hidden aria-hidden="true"></div>
+    <div id="cityMoment" hidden role="status"><b id="cityTitle"></b><span id="cityDetail"></span></div>
+    <div id="sms" role="status" aria-live="polite"></div>
+    <div id="flash"></div>
+    <div id="turnSign" role="status" aria-live="polite"></div>
+    <div id="turnFade"></div>
+    <div id="place"><b></b><span></span></div>
+    <div id="menu">
+      <button class="gearBtn" type="button" aria-label="Баптаулар · настройки">⚙</button>
+      <div>
+        <h1>ASTANA<br><span>RUSH</span></h1>
+        <p class="sub" data-t>Курьер Астаны · Астана курьері</p>
+        <p id="nyBadge" hidden data-t style="margin:6px 0 0;font-weight:900;font-size:17px;color:#ffe27a;text-shadow:0 1px 3px rgba(0,0,0,.4)">🎄 Жаңа жылыңызбен!</p>
+        <div class="stats">
+          <div><span data-t>Рекорд</span><b id="menuBest"></b></div>
+          <div><button id="menuProfile" type="button"><span data-t>Профиль</span> ›<b id="menuWallet"></b></button></div>
+        </div>
+        <p id="menuRival" hidden></p>
+      </div>
+      <div class="menuActions">
+        <button id="menuStory" type="button" hidden></button>
+        <div class="menuBtns icons">
+          <button id="menuShop" type="button"><svg viewBox="0 0 24 24"><path d="M4 9v12h16V9M2 9l3-6h14l3 6q-2 5-6 1-4 4-8 0-4 4-6-1ZM9 21v-6h6v6"/></svg><span data-t>Магазин</span></button>
+          <button id="menuMis" type="button"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="18" rx="3"/><path d="M9 2h6v5H9zM8 14l3 3 5-6"/></svg><span data-t>Задания</span><span class="dot"></span></button>
+          <button id="menuTop" type="button"><svg viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 8 6 8M18 5h4q0 8-6 8M12 15v6M7 21h10"/></svg><span data-t>Рекорды</span></button>
+        </div>
+        <button id="start" class="big" type="button"><span data-t>БАСТАУ</span><small lang="ru">Начать забег</small></button>
+        <!-- подсказки управления — стрелки в первые секунды забега; здесь только «установить», когда можно -->
+        <p class="ctrl"><button id="menuInstall" type="button" hidden style="pointer-events:auto;border:0;background:none;color:#ffe27a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px" data-t>📲 установить</button></p>
+        <div class="menuContact">
+          <a href="mailto:astanarush@gmail.com" dir="ltr"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></svg>astanarush@gmail.com</a>
+          <span class="version">v63.4</span>
+        </div>
+      </div>
+    </div>
+    <div id="pause" hidden>
+      <div class="card">
+        <!-- значок паузы рисуем сами: символ ❚❚ на части телефонов выглядит сплошным квадратом -->
+        <h2 style="display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 16px">
+          <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="6" y="4" width="6" height="22" rx="2" fill="currentColor"/><rect x="18" y="4" width="6" height="22" rx="2" fill="currentColor"/></svg><span data-t>Пауза</span></h2>
+        <button id="resume" class="big" type="button" style="width:100%"><span data-t>ЖАЛҒАСТЫРУ</span><small lang="ru">Продолжить</small></button>
+        <div id="pauseSet"></div>
+        <div class="menuBtns">
+          <button id="pTop" type="button" data-t>Рекорды</button>
+          <button id="pHome" type="button" data-t>В меню</button>
+        </div>
+      </div>
+    </div>
+    <div id="over" hidden>
+      <div class="card">
+        <div class="resultBrand">ASTANA <b>RUSH</b></div>
+        <h2 id="oTitle">Забег окончен</h2>
+        <p id="oCause"></p>
+        <p class="new" id="oNew" hidden data-t>Новый рекорд!</p>
+        <b id="oDist">0 м</b>
+        <div id="oBar" hidden><i></i></div>
+        <p id="recordGap"></p>
+        <p id="oRival"></p>
+        <div class="oMoney"><b id="oGain">+0 ₸</b><small><span data-t>В кошельке</span> <span id="oTotal"></span></small></div>
+        <button id="oStory" type="button" hidden></button>
+        <button id="oNext" type="button"><span></span><i><b></b></i></button>
+        <p id="oMissions"></p>
+        <p id="oRank" aria-live="polite"></p>
+        <button id="oCity" type="button" hidden></button>
+        <button id="oName" type="button" hidden></button>
+        <button id="again" type="button" data-t>ЕЩЁ РАЗ</button>
+        <div class="shareRow"><button id="oChallenge" type="button"></button><button id="oShare" type="button" data-t>Поделиться</button></div>
+        <div id="shareStatus" role="status"></div>
+        <div class="menuBtns icons">
+          <button id="oShop" type="button"><svg viewBox="0 0 24 24"><path d="M4 9v12h16V9M2 9l3-6h14l3 6q-2 5-6 1-4 4-8 0-4 4-6-1ZM9 21v-6h6v6"/></svg><span data-t>Магазин</span></button>
+          <button id="oMis" type="button"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="18" rx="3"/><path d="M9 2h6v5H9zM8 14l3 3 5-6"/></svg><span data-t>Задания</span><span class="dot"></span></button>
+          <button id="oTop" type="button"><svg viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 8 6 8M18 5h4q0 8-6 8M12 15v6M7 21h10"/></svg><span data-t>Рекорды</span></button>
+        </div>
+        <details id="oMore"><summary data-t>Подробнее</summary>
+          <div class="rows">
+            <div><span data-t>Доставки</span><b id="oDeliv">0</b></div>
+            <div><span data-t>За доставку</span><b id="oEarn">0 ₸</b></div>
+            <div><span data-t>За монеты</span><b id="oCoins">0</b></div>
+            <div><span data-t>Рекорд дистанции</span><b id="oBest">0 м</b></div>
+            <div><span data-t>Лучший заработок</span><b id="oBestEarn">0 ₸</b></div>
+          </div>
+          <p id="orderSummary"></p>
+          <div id="oWallet"></div>
+        </details>
+        <button id="toMenu" type="button" data-t>Главное меню</button>
+      </div>
+    </div>
+    <div id="hint" data-th>Веди пальцем ← →, чтобы рулить<br>↑ — прыжок · ↓ — подкат<br>Заказы — у прилавков, езжай по тротуару!<br>Монеты дают время</div>
+  </div>
+  <script type="module">
+    // The leaderboard is independent of the game boot, so a slow or absent
+    // connection can never hold back the Start button.
+    if (document.documentElement.dataset.leaderboard !== 'off')
+      Promise.resolve(window.__astanaTelegramReady).then(()=>import('./src/loadingTop.js')).then(m=>m.showLoadingTop()).catch(()=>{});
+    Promise.resolve(window.__astanaTelegramReady)
+      .then(() => window.__astanaTelegram ? import('./src/save.js').then(m => m.pullCloud()).catch(() => {}) : 0)   // прогресс из облака Telegram
+      .then(() => import('./src/main.js')).catch(error => window.__boot.fail(error));
+  </script>
+  <div id="iosInstall" hidden style="position:fixed;inset:0;z-index:60;display:grid;place-items:end center;background:rgba(8,24,44,.55)">
+    <div style="margin:0 12px 22px;max-width:360px;padding:16px 16px 12px;border-radius:18px;background:#fff;color:#10233d;font:15px/1.4 system-ui,sans-serif;text-align:center">
+      <span data-th><b style="font-size:17px">Установить Astana Rush</b><br>Нажми <b>«Поделиться»</b> (квадрат со стрелкой ↑) внизу Safari, затем <b>«На экран „Домой“»</b>.</span>
+      <button type="button" style="display:block;width:100%;margin-top:12px;min-height:44px;border:0;border-radius:12px;background:#f6c21c;color:#0d3a63;font:inherit;font-weight:800" data-t>Понятно</button>
+    </div>
+  </div>
+</body>
+</html>
+
+
+
+
+
