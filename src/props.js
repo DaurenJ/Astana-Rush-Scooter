@@ -42,6 +42,7 @@ export const PROPS = {
              top: [[0, 1.1, 0.98], [1.1, 3.4, 1.6], [3.4, 4.5, 0.98]] },
   barrier: { w: 1.9, len: 0.5, y0: 0, y1: 0.9, act: 'jump' },
   cones:   { w: 1.8, len: 0.5, y0: 0, y1: 0.7, act: 'jump' },
+  post:    { w: 0.5, len: 0.5, y0: 0, y1: 0.7, act: 'jump' },   // один конус на линии разметки: между рядами тоже надо смотреть
   boom:    { w: 2.0, len: 0.15, y0: 0.95, y1: 1.15, act: 'jump|slide' },
   gantry:  { w: 2.1, len: 0.3, y0: 1.0, y1: 2.7, act: 'slide' },
   hole:    { w: 1.9, len: 2.0, y0: -1, y1: 0.12, act: 'jump' },
@@ -1168,12 +1169,12 @@ function makeBarrier() {
 }
 
 // ---------- конусы ----------
-function makeCones() {
+function makeCones(xs = [-0.62, 0, 0.62]) {
   const g = new THREE.Group();
   const orange = mat('cone', { color: 0xff6a1a, roughness: 0.55 });
   const stripe = mat('coneStripe', { color: 0xffffff, roughness: 0.5, emissive: 0x333333 });
   const base = mat('coneBase', { color: 0x2b2b2b, roughness: 0.9 });
-  for (const x of [-0.62, 0, 0.62]) {
+  for (const x of xs) {
     const z=x===0?.045:-.035;
     g.add(box(.41,.055,.41,base,x,.028,z));
     const levels=[.055,.21,.30,.42,.51,.7];
@@ -2455,7 +2456,7 @@ function makeJay() {
   cry.scale.set(1.9, .79, 1); cry.position.y = 2.45; cry.visible = false; g.add(cry); g.userData.cry = cry;
   return g;
 }
-export const MAKERS = { bendy: makeBendy, jay: makeJay, exarm: () => new THREE.Group(), trench: makeTrench, police: makePolice, govcar: makeGovCar, plow: () => makeRoadCleaner(false), sweeper: () => makeRoadCleaner(true), tow: makeTowTruck, limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole, truck: makeTruck };
+export const MAKERS = { post: () => makeCones([0]), bendy: makeBendy, jay: makeJay, exarm: () => new THREE.Group(), trench: makeTrench, police: makePolice, govcar: makeGovCar, plow: () => makeRoadCleaner(false), sweeper: () => makeRoadCleaner(true), tow: makeTowTruck, limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole, truck: makeTruck };
 // Кузова транспорта отражают небо так же, как основной поток машин.
 // Материалы общие, поэтому шейдер назначается каждому только один раз.
 function glossy(obj) {

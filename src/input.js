@@ -16,14 +16,11 @@ export function createInput(el, onDouble = () => {}) {
   // Horizontal gestures are continuous on streets. Keep discrete events for LRT switches.
   const queue = [], pressed=new Set();
   let drag=0, px0=0, py0=0, steering=false;
-  let scale=1, travel=0, fresh=false, cancelled=false, axisY=false, verticalX=0, verticalY=0;
-  // The first few millimetres are for aiming. Longer drags cover the road.
-  // Integrate the curve, not event speed, so coalesced moves give the same result.
-  const response=u=>u*(17.5-7.5/(1+Math.abs(u)*12));
+  let scale=1, fresh=false, cancelled=false, axisY=false, verticalX=0, verticalY=0;
+  // Ход пальца всегда даёт один и тот же сдвиг: ширина экрана — GAIN метров, в начале и в конце жеста.
+  const GAIN=14;
   function dragBy(delta){
-    const next=travel+delta/scale;
-    drag+=(response(next)-response(travel))/SWIPE[sense];
-    travel=next;
+    drag+=delta/scale*GAIN/SWIPE[sense];
   }
   addEventListener('keyup',e=>pressed.delete(e.code));
   function wheel(){
@@ -36,7 +33,7 @@ export function createInput(el, onDouble = () => {}) {
 
   // keepFinger — забыть команды, но не палец: после прилавка удержание продолжает работать
   function clear(keepFinger=false){
-    queue.length=0;drag=0;pressed.clear();fresh=false;cancelled=true;travel=0;
+    queue.length=0;drag=0;pressed.clear();fresh=false;cancelled=true;
     jumpLeft=0;
     if(keepFinger===true)return;
     id=null;holding=false;
@@ -80,7 +77,7 @@ export function createInput(el, onDouble = () => {}) {
   el.addEventListener('pointerdown',e=>{
     if(id!==null || !e.isPrimary || e.button!==0 || e.target.closest('button,input,textarea,select'))return;
     scale=Math.max(1,Math.min(el.clientWidth,el.clientHeight*.65));
-    travel=0;axisY=false;px0=e.clientX;py0=e.clientY;steering=false;id=e.pointerId; sx=lx=e.clientX; sy=ly=e.clientY; fired=false; downT=moveT=e.timeStamp;
+    axisY=false;px0=e.clientX;py0=e.clientY;steering=false;id=e.pointerId; sx=lx=e.clientX; sy=ly=e.clientY; fired=false; downT=moveT=e.timeStamp;
     last=null; heldT=0; holding=false;
     threshold=Math.max(16,Math.min(CFG.swipeMin,el.clientWidth*.056))*SWIPE[swipeSense()];
     el.setPointerCapture?.(id);
@@ -111,11 +108,11 @@ export function createInput(el, onDouble = () => {}) {
         dragBy(delta);
         px0=px;py0=py;
       }
-      fired=true;holding=false;
+      fired=true;
     }else if(axisY && Math.abs(px-verticalX)>Math.max(4,Math.abs(py-verticalY)*1.35)){
-      axisY=false;steering=true;fresh=true;travel=0;
+      axisY=false;steering=true;fresh=true;
       dragBy(px-verticalX);px0=px;py0=py;last=null;sx=verticalX;sy=verticalY;
-      fired=true;holding=false;
+      fired=true;
     }
     if(axisY && Math.abs(py-verticalY)>3){verticalX=px;verticalY=py;}
     if(Math.hypot(stepX,stepY)>=2){

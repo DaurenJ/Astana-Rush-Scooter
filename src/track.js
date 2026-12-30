@@ -67,7 +67,7 @@ export function createTrack(scene) {
   }
   const pools = {};                 // переиспользуем модели, чтобы не плодить мусор
   const made = {};
-  const COLLAPSE = new Set(['car', 'bus', 'truck', 'tow', 'plow','sweeper', 'bins', 'bench', 'planter', 'flowerbin', 'meshbox', 'hatch', 'scaffold', 'barrier', 'cones']);   // цвета не меняются в игре
+  const COLLAPSE = new Set(['car', 'bus', 'truck', 'tow', 'plow','sweeper', 'bins', 'bench', 'planter', 'flowerbin', 'meshbox', 'hatch', 'scaffold', 'barrier', 'cones', 'post']);   // цвета не меняются в игре
   const NO_BAKE = new Set(['walker', 'jay', 'exarm', 'bench', 'planter', 'flowerbin']);   // у прохожего качаются руки и ноги
   // блик фары — общий спрайт; на машину два, на время вспышки
   let glowMat = null;
@@ -112,7 +112,7 @@ export function createTrack(scene) {
   // По одной модели в кадре меню. Не добавляем заготовки в сцену.
   // Размеры колонн соответствуют spawnConvoy в events.js.
   const warmQueue=['truck/local','rover','truck','bus','bendy','hatch','plow','sweeper','plow','sweeper','plow','trench',
-    'truck','bendy','tow','walker','jay','meshbox','bins','stand','flowerbin','planter','hole','bench','barrier','cones','gantry','scaffold'];
+    'truck','bendy','tow','walker','jay','meshbox','bins','stand','flowerbin','planter','hole','bench','barrier','cones','post','gantry','scaffold'];
   let warmIndex=0;
   // и бонусы по одному каждого вида: велосипед и чемодан собираются дольше кадра
   const warmPowers=[['bike',()=>makeRidePickup(true)],['scooter',()=>makeRidePickup(false)],['suitcase',makeSuitcase],
@@ -659,13 +659,27 @@ export function createTrack(scene) {
   }
   // На широких улицах автобусы у павильонов стоят носом по ходу потока.
 
+  // Широкие ряды оставляют щель между машинами. Чтобы по ней нельзя было ехать не глядя,
+  // на линиях разметки изредка стоит одиночный конус; полосы при этом свободны.
+  let nextPost=0;
+  function linePosts(d,px){
+    if(nextPost<d-50 || nextPost>d+CFG.viewDistance+200)nextPost=d+CFG.viewDistance;
+    while(nextPost<d+CFG.viewDistance){
+      const s=nextPost;nextPost+=rnd(48,92);
+      if(s<130 || inDelivery(s,20))continue;
+      const lines=[];for(let l=avenue.yard?0:-2;l<1;l++)lines.push(l);
+      const near=lines.reduce((a,l)=>Math.abs(laneX(l,s)+avenue.width/2-px)<Math.abs(laneX(a,s)+avenue.width/2-px)?l:a,lines[0]);
+      const l=Math.random()<.65?near:pick(lines);
+      if(isReserved(l,s)||isReserved(l+1,s))continue;
+      addObstacle('post',l,s).x=(laneX(l,s)+laneX(l+1,s))/2;
+    }
+  }
   function wideBuses(d){
     for(const side of [-1,1]){
       const stop=side>0?BAY.right:BAY.left;
       if(stop-d>CFG.viewDistance || stop<d+25 || stop===(side>0?lastStopBus:servedLeft))continue;
-      if(side>0)lastStopBus=stop;
+      if(side>0)lastStopBus=stop; else servedLeft=stop;   // запомнить сразу: иначе автобус ставился заново каждый кадр
       busStops.push(stop); if(busStops.length>8)busStops.shift();
-      else servedLeft=stop;
       if(Math.random()>.62)continue;
       const bus=addObstacle('bus',side>0?1:-2,stop-(side>0?8:3),0,true);
       bus.x=(side>0?CFG.roadHalf:avenue.left)+side*BAY.width/2;
@@ -1021,6 +1035,7 @@ export function createTrack(scene) {
       else farRows(d,speed);
     }
     if(avenue.wide && !quiet && !storm)wideBuses(d);
+    if((avenue.wide || avenue.yard) && !quiet && !storm)linePosts(d,px);
     // дорисовываем ряды до горизонта
     // обучение: дорога пустая, ряды начнутся за туманом, когда оно кончится
     if (quiet) nextRow = Math.max(nextRow, d + CFG.viewDistance + 10);

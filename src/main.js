@@ -1169,7 +1169,7 @@ function cityVoices(d) {
 }
 // Во что врезался и как это обойти — одной строкой на экране конца
 const HIT_NAMES = { car: 'машина', police: 'полицейская машина', govcar: 'кортеж', wcar: 'свадебная машина', limo: 'лимузин', bus: 'автобус', truck: 'грузовик', tow: 'эвакуатор', plow: 'снегоуборщик',
-  sweeper: 'уборочная машина', barrier: 'ограждение', cones: 'конусы', boom: 'шлагбаум', railgate: 'шлагбаум', gantry: 'дорожный щит', hole: 'яма', trench: 'траншея', walker: 'прохожий', jay: 'пешеход', scooter: 'самокатчик',
+  sweeper: 'уборочная машина', barrier: 'ограждение', cones: 'конусы', post: 'конус', boom: 'шлагбаум', railgate: 'шлагбаум', gantry: 'дорожный щит', hole: 'яма', trench: 'траншея', walker: 'прохожий', jay: 'пешеход', scooter: 'самокатчик',
   bench: 'скамейка', planter: 'клумба', flowerbin: 'вазон', stand: 'штендер', hatch: 'люк', scaffold: 'строительные леса', bins: 'мусорные баки', meshbox: 'сетчатый ящик', rover: 'робот' };
 function causeText() {
   if (endReason === 'time') return th('Доставляй заказы: каждый даёт время');
