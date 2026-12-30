@@ -5,7 +5,10 @@ import {jersey,tailor,realGarment} from "./newRunner.js";
 // а логику движения оставим.
 import * as THREE from 'three';
 import { CFG, laneX, avenue } from './config.js';
-import { makeScooter, makeCityBike } from './props.js';
+import { makeScooter, makeCityBike, makeMoped, makeCar } from './props.js';
+import { makeFleetCar } from './fleet.js';
+import { roll as rollCar } from './vehicleFx.js';
+import { ride as pick, rideId, limits } from './rides.js';
 import { dressCourier, courierPack as makeBag, BAGS, setCourierBrand } from './courier.js';
 import { prepareOutfits, applyOutfit, OUTFITS, makeScarf } from './outfits.js';
 
@@ -177,15 +180,35 @@ export function createPlayer(scene) {
   scene.add(m.root);
   const rideFrame=new THREE.Group();
   m.root.add(rideFrame);
-  const scooter=makeScooter(), bike=makeCityBike();
-  rideFrame.add(m.body,scooter,bike);
+  const scooter=makeScooter(), bike=makeCityBike(), moped=makeMoped();
+  rideFrame.add(m.body,scooter,bike,moped);
+  moped.visible=false;
+  // Машина собирается, когда её выбрали и модели уже загружены. Стоит в центре героя, носом вперёд.
+  let car=null;
+  function readyCar(){
+    if(car && !car.userData.spare)return;
+    const body=makeFleetCar('camry');
+    if(car && !body)return;
+    if(car)car.removeFromParent();
+    car=new THREE.Group();
+    const inner=body || makeCar();
+    if(inner.userData.fleet?.far)inner.userData.fleet.far.visible=false;
+    const flip=new THREE.Group();flip.rotation.y=Math.PI;flip.add(inner);car.add(flip);
+    car.userData.spare=!body;
+    car.userData.roll=meters=>{if(inner.userData.vehicle)rollCar(inner,meters);};
+    rideFrame.add(car);
+  }
+  const inCar=()=>pick().road===true;
   let ride, fork, leftGrip, rightGrip;
+  const spareFork=new THREE.Group();   // у машины руля снаружи нет
   function selectRide(cycling,blue=false){
-    scooter.visible=bike.visible=false;
+    if(ride)ride.visible=false;
+    scooter.visible=bike.visible=moped.visible=false;
     st.cycling=cycling;
-    ride=cycling?bike:scooter;
-    if(!cycling)scooter.userData.setBlue(blue);
-    fork=ride.getObjectByName('steeringFork');
+    if(inCar())readyCar();
+    ride=cycling?bike:inCar()?car:rideId()==='moped'?moped:scooter;
+    if(ride===scooter)scooter.userData.setBlue(blue);
+    fork=ride.getObjectByName('steeringFork') || spareFork;
     leftGrip=fork.getObjectByName('leftGrip');
     rightGrip=fork.getObjectByName('rightGrip');
     straighten();
@@ -258,6 +281,8 @@ export function createPlayer(scene) {
         }
         st.prevLane=st.lane; st.fromX=st.x; st.lane=to; st.laneT=0;
       }
+    } else if (inCar()) {
+      return;                                  // машина не прыгает и не ныряет
     } else if (a === 'jump') {
       if (!st.air || st.edgeTime>0) {
         st.edgeTime=0;
@@ -296,8 +321,9 @@ export function createPlayer(scene) {
     motion.age+=dt;
     if(st.air) motion.impact=0;
     if(st.cycling && st.scooter<=0)selectRide(false);
-    ride.visible = !st.dead && !st.menu && !st.celebrate;
-    if (st.dead) { straighten(); motion.steer=0; m.root.rotation.z=0; // падаем на землю, если врезались в воздухе
+    if(inCar() && car?.userData.spare && !st.cycling)selectRide(false);
+    ride.visible = inCar() ? true : !st.dead && !st.celebrate;
+    if (st.dead) { if(!inCar())straighten(); motion.steer=0; m.root.rotation.z=0; // падаем на землю, если врезались в воздухе
       if (st.y > st.ground) { st.vy -= g * dt; st.y = Math.max(st.ground, st.y + st.vy * dt); }
       m.root.position.set(st.x, st.y, 0);
       if (!hero) m.body.rotation.x = Math.min(1.4, m.body.rotation.x + dt * 5);
@@ -395,8 +421,10 @@ export function createPlayer(scene) {
     if(ride.visible){
       ride.userData.roll(speed*dt,dt);
       const k=1-Math.exp(-dt*22);
-      rideFrame.rotation.y+=(-heading-targetLean*.235-rideFrame.rotation.y)*k;
-      rideFrame.rotation.z+=(-curve*.135-rideFrame.rotation.z)*k;
+      // машина честно доворачивает носом туда, куда едет, и чуть кренится наружу
+      const nose=inCar()?Math.atan2(st.vx||0,Math.max(7,speed))*.8:targetLean*.235;
+      rideFrame.rotation.y+=(-heading-nose-rideFrame.rotation.y)*(inCar()?1-Math.exp(-dt*13):k);
+      rideFrame.rotation.z+=((inCar()?targetLean*.05:-curve*.135)-rideFrame.rotation.z)*(inCar()?1-Math.exp(-dt*8):k);
       fork.rotation.y+=(-curve*.19-targetLean*.13-fork.rotation.y)*k;
     }else straighten();
     // При свайпе приоритет у перестроения, к концу шага следуем изгибу.
@@ -412,8 +440,9 @@ export function createPlayer(scene) {
     m.root.position.set(st.x, st.y, 0);
     // при смене полосы корпус слегка наклоняется в сторону движения
     const laneVel=motion.steer;
-    m.root.rotation.z=-laneVel*(hero && !ride.visible ? .074 : .18);
-    m.root.rotation.y=hero ? 0 : -laneVel*.15;
+    m.root.rotation.z=inCar()?0:-laneVel*(hero && !ride.visible ? .074 : .18*pick().lean);
+    m.root.rotation.y=hero || inCar() ? 0 : -laneVel*.15;
+    if(hero)hero.holder.visible=!inCar(); else m.body.visible=!inCar();
     if(hero) return;
     let p=runPose(ride.visible?0:st.phase);
     const jk=st.air ? THREE.MathUtils.clamp(.5-st.vy/(2*motion.launch),0,1) : 1;
@@ -444,7 +473,7 @@ export function createPlayer(scene) {
 
   // габариты для будущих столкновений (этап 2)
   function hitbox() {
-    const h = st.slideT > 0 ? 0.8 : 1.75;
+    const h = st.slideT > 0 ? pick().low : pick().high;
     return { x: st.x, y: st.y, w: 0.6, h };
   }
 
@@ -549,6 +578,7 @@ export function createPlayer(scene) {
   const RIDE = {
     feet: [[-0.07, 0.27, -0.16], [0.08, 0.27, 0.24]],     // щиколотки: левая нога впереди, правая сзади
   };
+  RIDE.floor=[[-.11,.45,-.30],[.11,.45,-.30]];          // на скутере обе ноги на полу
   const footBefore=new THREE.Quaternion(), footDelta=new THREE.Quaternion();
   const ankle=new THREE.Vector3();
   // crouch 0…1 — пригибается к рулю: спина ложится, колени сгибаются, голова смотрит вперёд
@@ -573,7 +603,7 @@ export function createPlayer(scene) {
       if(st.cycling){
         bike.userData.pedals[i].localToWorld(ankle.set(0,.105,.046));
         foot[0].getWorldQuaternion(footBefore);
-      }else root.localToWorld(ankle.fromArray(RIDE.feet[i]));
+      }else root.localToWorld(ankle.fromArray((ride===moped?RIDE.floor:RIDE.feet)[i]));
       twoBone(up,leg,foot,ankle,toW([i?.2:-.2,.5,-1]).sub(toW([0,.5,0])),w);
       if(st.cycling){
         foot[0].getWorldQuaternion(footDelta).invert().premultiply(footBefore);
@@ -1090,13 +1120,14 @@ export function createPlayer(scene) {
     h.rotation.x = hero.actions.slide ? 0 : st.wSlide * 0.9;
     h.position.y = hero.actions.slide ? 0 : -st.wSlide * 0.35;
     // Посадка и опора на руль
-    const riding = ride.visible && st.stumbleT <= 0 && st.giveT <= 0;
+    const riding = ride.visible && !inCar() && st.stumbleT <= 0 && st.giveT <= 0;
     hero.ride += ((riding ? 1 : 0) - hero.ride) * Math.min(1, dt * 10);
-    if (hero.ride > 0.01) {
+    if (hero.ride > 0.01 && leftGrip) {          // в машине позы на руле нет
       h.rotation.x=0;
       duck += ((st.slideT > .12 && !st.air ? 1 : 0) - duck) * (1 - Math.exp(-dt * 13));   // плавно вниз и плавно обратно
-      h.position.z=hero.ride*(st.cycling ? .095 + .09 * duck : .13 * duck);
-      h.position.y=hero.ride*(st.cycling ? -.035 - .03 * duck : .08 - .25 * duck);
+      const seated=ride===moped;
+      h.position.z=hero.ride*(seated ? .20 : st.cycling ? .095 + .09 * duck : .13 * duck);
+      h.position.y=hero.ride*(seated ? -.12 : st.cycling ? -.035 - .03 * duck : .08 - .25 * duck);
       ridePose(hero, hero.ride, duck);
     }else h.position.z = hero.actions.slide ? 0 : st.wSlide * 0.3;
     followMotion(dt,speed);
@@ -1164,7 +1195,7 @@ export function createPlayer(scene) {
     st.stumbleT=response.duration;
     // Push away from actual contact, without choosing a lane centre.
     const away=Math.sign(st.x-hit.x)||-Math.sign(st.vx)||1;
-    st.x=st.fromX=st.aim=THREE.MathUtils.clamp(st.x+away*.28,laneX(avenue.leftWalk,st.distance),laneX(2,st.distance));
+    st.x=st.fromX=st.aim=THREE.MathUtils.clamp(st.x+away*.28,...limits(st.distance));
     st.vx=0;st.laneT=1;
     return response;
   }
@@ -1235,7 +1266,7 @@ export function createPlayer(scene) {
     if(takeaway)carryFood();
   }
 
-  return { st, act, revive, setScarf, setBrand, setSeason, coastSpeed, get gesture(){return {...gesture};}, get animation(){return hero?{name:hero.current,time:hero.actions[hero.current]?.time,duration:hero.actions[hero.current]?.getClip().duration}:null;}, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
+  return { st, act, revive, setRide(){selectRide(false);}, setScarf, setBrand, setSeason, coastSpeed, get gesture(){return {...gesture};}, get animation(){return hero?{name:hero.current,time:hero.actions[hero.current]?.time,duration:hero.actions[hero.current]?.getClip().duration}:null;}, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
 }
 
 

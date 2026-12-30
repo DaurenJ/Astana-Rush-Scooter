@@ -1,3 +1,4 @@
+import { ride } from './rides.js';
 import { uploadInstances } from './perf.js';
 import { weatherState } from './weather.js';
 import { frame } from './extrasState.js';
@@ -340,7 +341,7 @@ function makeContacts(scene) {
     batch.count=0;
     const h=Math.max(0,st.y-st.ground);
     const scale=1/(1+h*0.24);
-    add(st.x,Math.max(curb,st.ground),0,1.28*scale,1.04*scale);
+    const own=ride();own.road?add(st.x,0,0,2.7,5.4):add(st.x,Math.max(curb,st.ground),0,1.28*scale,(own.front>.5?1.9:1.04)*scale);
     for(const o of objects) {
       if(batch.count>=48) break;
       const z=o.obj.position.z;

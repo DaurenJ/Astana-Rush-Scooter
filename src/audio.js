@@ -173,11 +173,12 @@ async function loadCarPass() {
 
 // Quiet synthetic motor hum; fade and disconnect every completed ride.
 let ride = null;
+let hum = 1;
 function rideSet(on, k) {
   if (!ctx) return;
   if (on && !ride) {
     const src = ctx.createOscillator(), g = ctx.createGain(), filter = ctx.createBiquadFilter();
-    src.type = 'triangle'; src.frequency.value = 84;
+    src.type = hum < .6 ? 'sawtooth' : 'triangle'; src.frequency.value = 84 * hum;
     filter.type='lowpass';filter.frequency.value=260;filter.Q.value=.5;
     src.connect(filter);filter.connect(g);g.connect(sfxBus);
     g.gain.value=0;g.gain.setTargetAtTime(.034,ctx.currentTime,.08);
@@ -190,7 +191,7 @@ function rideSet(on, k) {
   }
   if(ride && k!==undefined && ctx.currentTime-ride.lastRate>=.1){
     ride.lastRate=ctx.currentTime;
-    ride.src.frequency.setTargetAtTime(78+38*Math.max(0,Math.min(1,k)),ctx.currentTime,.2);
+    ride.src.frequency.setTargetAtTime(hum*(78+38*Math.max(0,Math.min(1,k))),ctx.currentTime,.2);
   }
 }
 
@@ -226,7 +227,7 @@ export const audio = {
   suspend(on) { paused=!!on; if (ctx && ctx.state !== 'closed') (on ? ctx.suspend() : ctx.resume()).catch(() => {}); },
 
   // самокат: on — едет (k 0..1 — насколько быстро), off — слез
-  ride(on, k) { rideSet(on, k); },
+  ride(on, k, pitch = 1) { if (pitch !== hum) { rideSet(false); hum = pitch; } rideSet(on, k); },
   // NOMAD ENERGY: открыл банку и выпил; высокий прыжок
   energyDrink() { if (!ctx) return; this.scooterOn(); },
   energyJump() { movement('boost', .37); },

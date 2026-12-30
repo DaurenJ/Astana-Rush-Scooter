@@ -1,16 +1,13 @@
 // Руль: герой едет за пальцем. Дорога непрерывна, номер ближайшей полосы нужен событиям и доставке.
 // Настройки в одном месте: их же возьмёт любой другой транспорт.
 import {avenue, laneX, CFG} from './config.js';
-export const FEEL={
-  settle:.05,       // с: за сколько догоняем палец (меньше — резче)
-  topSpeed:21,      // м/с вбок
-  punch:300,        // м/с²: как быстро набираем боковую скорость, без рывка в один кадр
-  ahead:5.5,        // м: насколько палец может обогнать героя — длинный взмах не теряется
-  keySpeed:12,      // м/с вбок со стрелок
-};
+import {ride, limits} from './rides.js';
+// settle — за сколько секунд догоняем палец; topSpeed — м/с вбок; punch — м/с², разгон вбок без рывка;
+// keySpeed — м/с со стрелок (всё в rides.js). AHEAD — м, насколько палец может обогнать героя.
+const AHEAD=5.5;
 export function steer(st,dt,dx,keys,canCross,control={}){
   if(!(dt>0))return;
-  const lo=laneX(avenue.leftWalk,st.distance), hi=laneX(2,st.distance);
+  const FEEL=ride(), [lo,hi]=limits(st.distance);
   const clamp=x=>Math.max(lo,Math.min(hi,x));
   const before=st.x, mid=-CFG.roadHalf-CFG.median/2;
   let v=st.vx||0, x;
@@ -22,9 +19,9 @@ export function steer(st,dt,dx,keys,canCross,control={}){
     // Разворот: длинный остаток прежнего пути сразу забываем, герой слушается последнего движения.
     if(control.stop)st.aim=clamp(before+v*.04);
     if(dx && dx*(st.aim-before)<0)st.aim=before+Math.max(-.45,Math.min(.45,st.aim-before));
-    st.aim=clamp(before+Math.max(-FEEL.ahead,Math.min(FEEL.ahead,st.aim+dx-before)));
+    st.aim=clamp(before+Math.max(-AHEAD,Math.min(AHEAD,st.aim+dx-before)));
     // Газон между дорогами — переезд, а не место для езды: сносит к ближайшему краю.
-    if(avenue.classic && Math.abs(st.aim-mid)<1.15){
+    if(avenue.classic && !FEEL.road && Math.abs(st.aim-mid)<1.15){
       const side=Math.sign(st.aim-mid)||Math.sign(v)||1;
       st.aim+=side*Math.min(4.5*dt,1.15-Math.abs(st.aim-mid));
     }
@@ -43,7 +40,7 @@ export function steer(st,dt,dx,keys,canCross,control={}){
   const inside=clamp(x);
   if(inside!==x){x=inside;v=0;}
   // Старая эстакада. Не пускаем в опору, но оставляем возможность развернуться.
-  if(avenue.classic){
+  if(avenue.classic && !FEEL.road){
     const side=Math.sign(before-mid)||1;
     if((x-mid)*side<1.05 && (x-before)*side<0 && !canCross()){
       st.aim=x=mid+side*Math.min(1.05,Math.abs(before-mid));v=0;

@@ -1469,6 +1469,62 @@ export function makeScooter() {
   fork.userData.keep=true;g.add(fork);
   return bake(g,{collapse:true});
 }
+// ---------- скутер: сидячая посадка, щиток, плоский пол, фара на руле ----------
+export function makeMoped(){
+  const g=new THREE.Group(), fork=new THREE.Group();
+  fork.name='steeringFork';fork.position.z=-.66;
+  const paint=mat('mopedPaint',{color:0x12a7a3,roughness:.24,metalness:.12}), cream=mat('mopedCream',{color:0xf1ead9,roughness:.32});
+  const dark=mat('mopedDark',{color:0x1d2126,roughness:.72}), seat=mat('mopedSeat',{color:0x5b3a26,roughness:.62});
+  const chrome=mat('mopedChrome',{color:0xd7dde1,roughness:.18,metalness:.75}), amber=mat('mopedAmber',{color:0xff9a2a,emissive:0x8a4300,roughness:.35});
+  const put=(to,geo,m,x=0,y=0,z=0,rx=0,ry=0,rz=0)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.rotation.set(rx,ry,rz);o.castShadow=true;to.add(o);return o;};
+  // силуэт сбоку (z вперёд — минус), выдавленный на ширину и скруглённый
+  const side=(pts,w,bevel)=>{
+    const s=new THREE.Shape();pts.forEach(([z,y,cz,cy],i)=>i?cz===undefined?s.lineTo(-z,y):s.quadraticCurveTo(-cz,cy,-z,y):s.moveTo(-z,y));
+    const geo=new THREE.ExtrudeGeometry(s,{depth:w-bevel*2,bevelEnabled:true,bevelSize:bevel,bevelThickness:bevel,bevelSegments:4,curveSegments:10});
+    geo.translate(0,0,-(w-bevel*2)/2);geo.rotateY(Math.PI/2);return geo;
+  };
+  // корма, сиденье, пол, щиток
+  put(g,side([[.06,.34],[.62,.42],[.80,.62,.80,.48],[.70,.74,.80,.72],[.02,.72],[-.03,.40,-.04,.60]],.36,.07),paint);
+  for(const x of [-1,1])put(g,new THREE.SphereGeometry(1,18,12),paint,x*.155,.52,.42).scale.set(.085,.16,.31);
+  put(g,side([[-.02,.74],[.70,.76],[.74,.83,.76,.79],[.34,.86,.60,.86],[.0,.83,.14,.88]],.31,.045),seat);
+  put(g,side([[-.52,.27],[.10,.27],[.10,.33],[-.50,.33]],.38,.025),paint);
+  for(let i=-2;i<3;i++)g.add(box(.028,.012,.46,dark,i*.066,.362,-.2));
+  put(g,side([[-.50,.30],[-.44,.31],[-.55,.96],[-.62,.97],[-.60,.52,-.64,.70]],.43,.028),paint);
+  g.add(box(.3,.34,.02,cream,0,.66,-.475));
+  put(g,new THREE.CylinderGeometry(.012,.012,.30,8),chrome,0,.80,.80,0,0,Math.PI/2);
+  g.add(box(.17,.07,.035,taill(),0,.60,.815),box(.24,.13,.012,mat('mopedPlate',{color:0xf4f6f7}),0,.41,.80));
+  for(const x of [-1,1]){put(g,new THREE.SphereGeometry(.03,10,8),amber,x*.15,.61,.79);put(g,new THREE.SphereGeometry(.028,10,8),amber,x*.165,.80,-.66);}
+  put(g,new THREE.CylinderGeometry(.045,.05,.34,12),chrome,.2,.27,.56,Math.PI/2-.12);
+  g.add(box(.1,.09,.42,dark,-.13,.28,.44));
+  // вилка: колонка, крыло, фара, руль, зеркала
+  put(fork,new THREE.CylinderGeometry(.034,.034,.72,12),chrome,0,.64,.05,-.13);
+  for(const x of [-1,1])fork.add(box(.028,.24,.05,chrome,x*.078,.27,0));
+  const guard=put(fork,new THREE.SphereGeometry(1,20,12,0,Math.PI*2,0,Math.PI*.52),paint,0,.27,-.01);guard.scale.set(.092,.21,.255);
+  put(fork,new THREE.SphereGeometry(1,20,14),paint,0,1.03,.05).scale.set(.15,.092,.125);
+  put(fork,new THREE.CylinderGeometry(.082,.082,.05,22),chrome,0,1.02,-.065,Math.PI/2);
+  put(fork,new THREE.CylinderGeometry(.07,.07,.056,22),headl(),0,1.02,-.069,Math.PI/2);
+  put(fork,new THREE.CylinderGeometry(.018,.018,.60,10),dark,0,1.06,.075,0,0,Math.PI/2);
+  for(const x of [-1,1]){
+    const grip=put(fork,new THREE.CylinderGeometry(.027,.027,.13,12),tyre(),x*.27,1.06,.075,0,0,Math.PI/2);
+    grip.name=x<0?'leftGrip':'rightGrip';grip.userData.keep=true;
+    put(fork,new THREE.CylinderGeometry(.008,.008,.12,6),chrome,x*.23,1.05,.02,0,0,Math.PI/2);
+    put(fork,new THREE.CylinderGeometry(.007,.007,.2,6),chrome,x*.22,1.17,.06,0,0,-x*.4);
+    put(fork,new THREE.CylinderGeometry(.056,.056,.014,18),dark,x*.265,1.28,.06,Math.PI/2);
+    put(fork,new THREE.CircleGeometry(.047,18),chrome,x*.265,1.28,.068);
+  }
+  function wheel(parent,z){
+    const axle=new THREE.Group();axle.position.set(0,.215,z);
+    put(axle,new THREE.TorusGeometry(.16,.055,10,26),tyre(),0,0,0,0,Math.PI/2);
+    put(axle,new THREE.CylinderGeometry(.115,.115,.07,20),cream,0,0,0,0,0,Math.PI/2);
+    put(axle,new THREE.CylinderGeometry(.035,.035,.1,12),chrome,0,0,0,0,0,Math.PI/2);
+    for(let i=0;i<5;i++){const a=i*Math.PI*.4;for(const x of [-1,1])axle.add(box(.006,.03,.03,dark,x*.036,Math.cos(a)*.075,Math.sin(a)*.075));}
+    bake(axle,{collapse:true});axle.userData.keep=true;parent.add(axle);return axle;
+  }
+  const front=wheel(fork,0), rear=wheel(g,.52);
+  g.userData.roll=meters=>{front.rotation.x=rear.rotation.x=(rear.rotation.x-meters/.215)%(2*Math.PI);};
+  bake(fork,{collapse:true});fork.userData.keep=true;g.add(fork);
+  return bake(g,{collapse:true});
+}
 // Городской прокатный велосипед. Вилка, колёса и педали движутся независимо.
 export function makeCityBike(){
   const g=new THREE.Group(), fork=new THREE.Group();

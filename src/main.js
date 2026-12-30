@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CFG, avenue, laneX, bayOffset, hardStage, latePressure, ONCOMING, guardRecoveryTime, mistakePenalty, coinTimeAt } from './config.js';
 import { createInput } from './input.js';
+import { RIDES, ride, rideId, chooseRide } from './rides.js';
 import { createCoinFly, countUp, confetti } from './juice.js';
 import { updateActors } from './lod.js';
 import { createWarmer } from './warm.js';
@@ -556,6 +557,16 @@ function beginRun() {
   startTutorial();
 }
 $('start').addEventListener('click', startGame);
+// Транспорт на выбор: видно сразу в меню, запоминается
+for (const b of document.querySelectorAll('#ridePick button')) b.addEventListener('click', (e) => {
+  e.stopPropagation(); audio.unlock(); audio.click(); chooseRide(b.dataset.ride); showRide();
+});
+function showRide() {
+  player.setRide(); tut.road(!!ride().road);
+  for (const b of document.querySelectorAll('#ridePick button')) b.setAttribute('aria-pressed', String(b.dataset.ride === rideId()));
+}
+showRide();
+
 
 function setPause(on) {
   if (state !== 'run' && on) return;
@@ -711,9 +722,9 @@ function dvHint(target,left,ready,ahead){
   cue.classList.toggle('show',!!target);
   if(!target){if(cueText.textContent)cueText.textContent='';return;}
   const arrow=ready?'✓':left?'←':'→';
-  let title=dv.item.icon+' '+t(dv.item.name)+' · '+t(target)+' · '+t(ready?'На месте':'На тротуар');
+  let title=dv.item.icon+' '+t(dv.item.name)+' · '+t(target)+' · '+t(ready?'На месте':ride().road?'В правый ряд':'На тротуар');
   if(rivalRace && !rivalRace.won){
-    title=(rivalRace.robot?'🤖 ':'🛵 ')+t(ready?'Держись здесь':'На тротуар')+' '+Math.floor(rivalRace.meters)+'/'+raceGoal+' '+t('м');
+    title=(rivalRace.robot?'🤖 ':'🛵 ')+t(ready?'Держись здесь':ride().road?'В правый ряд':'На тротуар')+' '+Math.floor(rivalRace.meters)+'/'+raceGoal+' '+t('м');
   }
   const meters=Math.max(0,Math.ceil(ahead))+' '+t('м');
   if(cueArrow.textContent!==arrow)cueArrow.textContent=arrow;
@@ -756,7 +767,7 @@ function firstStop(){
 function setStopKind(){
   dv.mall=fixedStopDemo?null:landmarks.mallAt(deliveryS(dv.k));
   dv.mega=dv.mall==='MEGA Silk Way';
-  if(dv.mall)dv.left=false;
+  if(dv.mall || ride().road)dv.left=false;
   dv.locker=dv.item?.name==='Посылка';
   if(dv.locker)dv.nextLocker=dv.k+3+Math.floor(Math.random()*3);
 }
@@ -809,7 +820,8 @@ function updateDelivery(dt) {
   const d = player.st.distance, s = deliveryS(dv.k), ahead = s - d;
   const left = !!dv.left;
   const locker=!!dv.locker, direct = locker || directOrder(dv.k);
-  const onWalk = player.st.lane === (left ? avenue.leftWalk : WALK);
+  // машина отдаёт заказ из правого ряда, у бордюра
+  const onWalk = ride().road ? player.st.lane >= WALK-1 : player.st.lane === (left ? avenue.leftWalk : WALK);
   const readyWalk=onWalk&&(!locker||(!player.st.air&&player.st.laneT>=.8&&player.st.ground<.5));
   if(dv.phase==='idle' && state==='run'){
     dv.notice=avenue.classic ? Math.max(130,Math.min(200,speed*6.8)) :
@@ -839,7 +851,7 @@ function updateDelivery(dt) {
         const miss=lesson?0:mistakePenalty(CFG.missPenalty,d);
         timeLeft = Math.max(0.5, timeLeft - miss);
         if(!lesson)missOrder();   // опоздание — клиент платит меньше
-        lesson ? showBonus(t('Мимо! В следующий раз встань на тротуар'), true) : showBonus('−' + miss + ' ' + t('с'), true);
+        lesson ? showBonus(t(ride().road?'Мимо! В следующий раз встань в правый ряд':'Мимо! В следующий раз встань на тротуар'), true) : showBonus('−' + miss + ' ' + t('с'), true);
         audio.bonk();
         updateEarn();
         delivery.miss();
@@ -907,7 +919,7 @@ function updateDelivery(dt) {
       const detail=dv.tier==='vip' ? t('VIP ×2 · +5 с') : t('Срочно +50% · {0} с',Math.ceil(dv.remaining));
       tip('tier-'+dv.tier,dv.item.icon+' '+t(dv.item.name)+' · '+detail,3);
     }
-    dv.left = Math.random()<.5;
+    dv.left = !ride().road && Math.random()<.5;
     setStopKind();
     delivery.renew(landmarks.districtAt(deliveryS(dv.k)), directOrder(dv.k),departing,dv.locker);
   }
@@ -984,7 +996,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 function updateInspector(dt) {
   const st = player.st, d = st.distance;
   // появляется, когда курьер бежит по проезжей части (не у прилавка и не на мосту)
-  if (state === 'run' && !tut.active && !inspector.active && !bully.active && d > nextInspector && rookie.level(d) === 2 && !railway.near(d, 300, 40)) {
+  if (state === 'run' && !ride().road && !tut.active && !inspector.active && !bully.active && d > nextInspector && rookie.level(d) === 2 && !railway.near(d, 300, 40)) {
     const ok = !bayOffset(1,d+80) && !bayOffset(-1,d+80) && (!track.works || d > track.works.to) && !avenue.yard && st.lane >= (avenue.classic?-1:-2) && st.lane <= 1 && dv.phase === 'idle' && !landmarks.nearRiver(d + 80) && !deliveryNear(d + 80, 60, 30);
     if (ok && inspector.spawn(d + 80, st.lane)) nextInspector = d + rnd(700, 1100);
     else nextInspector = d + 60;
@@ -1013,7 +1025,7 @@ function updateBully(dt) {
   const clear = !railUntil && !railGrace && dv.phase === 'idle' && ghostT <= 0 && st.scooter <= 0 && st.energy <= 0 &&
     !landmarks.nearRiver(d) && !landmarks.nearRiver(d + 60) && !deliveryNear(d + 60, 70, 20) &&
     !(track.jam && d + 70 > track.jam.from && d < track.jam.to + 15);
-  if (state === 'run' && !bully.active && d > nextBully && (bullyDemo || rookie.level(d) === 2) && !railway.near(d, 260, 40)) {
+  if (state === 'run' && !ride().road && !bully.active && d > nextBully && (bullyDemo || rookie.level(d) === 2) && !railway.near(d, 260, 40)) {
     const ok = clear && !tut.active && !inspector.active && !st.air && bully.spawn(st.lane);
     // чем дальше, тем чаще: сначала раз в 700 м, к 8 км — раз в 350
     nextBully = d + (ok ? (bullyDemo ? 120 : rnd(600, 800) - 340 * latePressure(d)) : 25);
@@ -1463,17 +1475,17 @@ let camX = 0, camY = CFG.camHeight, camGround = 0, camTarget = 0, lowT = 0, camF
 let speedView=0, bankView=0, landingDip=0;
 // Стартовый экран: камера низко за плечом медленно обходит курьера, видно его целиком и город.
 // После «СТАРТ» она плавно взлетает на своё место в забеге.
-let menuK=1, menuTime=0, rimT=0;
+let menuK=1, menuTime=0, rimT=0, rideView=0;
 const menuCam=new THREE.PerspectiveCamera(), menuPos=new THREE.Vector3();
 function menuView(dt){
   menuK=state==='menu' ? 1 : Math.max(0,menuK-dt/1.25);
   if(!menuK)return;
   const still=corner.reduced.matches;
   if(state==='menu' && !still)menuTime+=dt;
-  const a=still ? .42 : Math.sin(menuTime*.3+.75)*.62, r=3.35;
-  menuPos.set(player.st.x+Math.sin(a)*r,1.5+.12*Math.sin(menuTime*.4),Math.cos(a)*r);
+  const a=still ? .42 : Math.sin(menuTime*.3+.75)*.62, r=3.35+(ride().road?3.1:rideId()==='moped'?.45:0), eye=ride().road?.95:1.32;
+  menuPos.set(player.st.x+Math.sin(a)*r,1.5+(ride().road?.55:0)+.12*Math.sin(menuTime*.4),Math.cos(a)*r);
   menuCam.position.copy(menuPos);
-  menuCam.lookAt(player.st.x-Math.sin(a)*2.2,1.32,-Math.cos(a)*2.2);
+  menuCam.lookAt(player.st.x-Math.sin(a)*2.2,eye,-Math.cos(a)*2.2);
   const k=THREE.MathUtils.smootherstep(menuK,0,1);
   camera.position.lerp(menuPos,k);camera.quaternion.slerp(menuCam.quaternion,k);
 }
@@ -1506,11 +1518,12 @@ function updateCamera(dt) {
   // на крыльях камера поднимается вместе с курьером, чтобы он не уходил за верх кадра
   camFly += ((player.st.air && (player.st.wings > 0 || player.st.gliding) ? 1 : 0) - camFly) * (1 - Math.exp(-dt * (player.st.air ? 9 : 4)));
   const onRoof = Math.min(1, camGround / 3);
-  camY += (CFG.camHeight + camGround + jumpY * (0.3 + 0.52 * camFly) + onRoof * 0.8 - camY) * (1 - Math.exp(-dt * (6 + 8 * camFly)));
+  camY += (CFG.camHeight + rideView * .35 + camGround + jumpY * (0.3 + 0.52 * camFly) + onRoof * 0.8 - camY) * (1 - Math.exp(-dt * (6 + 8 * camFly)));
+  rideView += ((ride().road ? 1 : 0) - rideView) * (1 - Math.exp(-dt * 5));
   if(railUntil)camY=Math.min(camY,lrt.ceiling(player.st.distance));
   else if(avenue.classic && !railGrace){const q=landmarks.turnNear(player.st.distance,46);if(q)camY=Math.min(camY,6.3+6*THREE.MathUtils.smoothstep(Math.abs(q.s+20-player.st.distance),24,46));}   // под дугой LRT
   const sh = corner.reduced.matches ? 0 : shake * shake * 0.35;
-  camera.position.set(camX + (Math.random() - 0.5) * sh, camY - landingDip + (Math.random() - 0.5) * sh, CFG.camBack + onRoof * 1.2 + speedView*.42);
+  camera.position.set(camX + (Math.random() - 0.5) * sh, camY - landingDip + (Math.random() - 0.5) * sh, CFG.camBack + onRoof * 1.2 + speedView*.42 + rideView * 2);
   camera.lookAt(camX * (0.6+0.4*centerView) + (avenue.yard ? avenue.yardCenter * 0.4 : avenue.wide ? avenue.center * 0.4 : 0), CFG.camLookHeight + camGround + jumpY * (0.25 + 0.47 * camFly), -CFG.camLookAhead - onRoof * 3);
   camera.rotateX(THREE.MathUtils.degToRad(CFG.camTilt));
   if(bankView)camera.rotateZ(-bankView*.013);
@@ -1784,7 +1797,7 @@ function step(real) {
     if (hintShown) { hintShown = false; hud.hint.classList.add('hide'); }
   }
 
-  if(state==='run' && avenue.classic && !railUntil){
+  if(state==='run' && avenue.classic && !railUntil && !ride().road){
     const ramp=track._powers.find(p=>p.y && !p.rail && !p.hinted && p.s-player.st.distance<65 && p.s>player.st.distance+20);
     if(ramp){ramp.hinted=true;tip('lrt-ramp',t('LRT · ← На трамплин слева'));}
   }
@@ -1816,9 +1829,9 @@ function step(real) {
     player.st.sprint = sprintK;                    // поза «руки назад»
     if (tut.sprint(dt, player.st.distance, sprintK > .5, canSprint())) audio.coin(10);
     // последние метры до прилавка рывок плавно гаснет, чтобы не проскочить; по дороге мимо — не гаснет
-    const toCounter = dv.phase === 'approach' && player.st.lane === (dv.left ? avenue.leftWalk : WALK)
+    const toCounter = dv.phase === 'approach' && (ride().road ? player.st.lane >= WALK-1 : player.st.lane === (dv.left ? avenue.leftWalk : WALK))
       ? THREE.MathUtils.clamp((deliveryS(dv.k) - player.st.distance - 4) / 18, 0, 1) : 1;
-    speed = speedAt(player.st.distance) * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK) * (1 + Math.max(.2 * Math.min(1, dashT / .4) * (1 - scooterK), sprintBoost(speedAt(player.st.distance)) * sprintK * toCounter * (1 - .5 * scooterK)));   // на велосипеде и самокате рывок вдвое мягче: они и так быстрее
+    speed = speedAt(player.st.distance) * ride().speed * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK) * (1 + Math.max(.2 * Math.min(1, dashT / .4) * (1 - scooterK), sprintBoost(speedAt(player.st.distance)) * sprintK * toCounter * (1 - .5 * scooterK)));   // на велосипеде и самокате рывок вдвое мягче: они и так быстрее
     dashT = Math.max(0, dashT - dt);
     if (player.st.scooter > 0) {
       player.st.scooter = Math.max(0, player.st.scooter - dt);
@@ -1961,7 +1974,7 @@ function step(real) {
       railCrash=null;
     }
     // удар в бок во время смены полосы (мы уже поравнялись с машиной) — только отскок
-    const side = lastHit && (player.st.laneT < 1 || Math.abs(player.st.vx)>.3) && lastHit.s < player.st.distance - 0.2 && lastHit.p.block;
+    const side = lastHit && (player.st.laneT < 1 || Math.abs(player.st.vx)>.3) && lastHit.s < player.st.distance + ride().front - 0.5 && lastHit.p.block;
     if (lastHit) runFx.burst(player.st,'hit',weather.winter,side ? Math.sign(lastHit.x-hb.x) : 0);
     if (side) {
       input.clear(true);
@@ -2122,7 +2135,7 @@ function sounds(dt, wasAir) {
   }
   // на самокате — гул мотора вместо шагов
   const onScooter = state==='run' && !st.dead && speed>.5;
-  audio.ride(onScooter, Math.min(1, Math.max(0, (speed - 10) / 18)));
+  audio.ride(onScooter, Math.min(1, Math.max(0, (speed - 10) / 18)), ride().hum);
   if (!onScooter && !st.air && st.slideT <= 0 && speed > 0.5) {
     if (st.footstep && !wasAir && st.giveT<=0 && st.stumbleT<=0) audio.step(speed < 6.5 ? 0.7 : 1);
   }

@@ -5,6 +5,7 @@ import { lang } from './i18n.js';
 // (как пройденная дистанция игрока). Ближний край препятствия — s, дальний — s + len.
 import * as THREE from 'three';
 import { CFG, laneX, avenue, BAY, bayOffset, latePressure, lateSpeedBoost, ONCOMING } from './config.js';
+import { ride } from './rides.js';
 import { bake, disposeGeometries } from './bake.js';
 import { makeFleetCar, nextCar } from './fleet.js';
 import { roll } from './vehicleFx.js';
@@ -385,7 +386,8 @@ export function createTrack(scene) {
   function rewards(s, open) {
     if (rookie.level(s) === 0) return;                    // самый первый забег: только монеты
     // самокат — перед рядом в свободной полосе (предыдущий ряд кончился ≥12 м назад)
-    if (s >= nextPower && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
+    const own=ride();
+    if (s >= nextPower && own.speed===1 && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
       const lane = !isReserved(open - 1, s - 6) ? open - 1 : 2;
       const type=nextBike?'bike':'scooter';
       const obj=powerPool[type].pop() || makeRidePickup(nextBike);
@@ -399,12 +401,12 @@ export function createTrack(scene) {
       nextPower = s + rnd(650, 1100);
     } else if (s >= nextBaursak && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
       // тарелка бауырсаков: чаще на тротуаре, иначе в открытой полосе
-      const lane = Math.random() < 0.5 && !isReserved(2, s - 6) ? 2 : (!isReserved(open - 1, s - 6) ? open - 1 : 2);
+      const lane = !own.road && Math.random() < 0.5 && !isReserved(2, s - 6) ? 2 : (!isReserved(open - 1, s - 6) ? open - 1 : own.road ? 1 : 2);
       const obj = powerPool.baursak.pop() || pickupGlow(makeBaursakPickup());
       scene.add(obj);
       powers.push({ type: 'baursak', lane, x: laneX(lane,s-6), s: s - 6, obj, taken: false });
       nextBaursak = s + rnd(480, 800);
-    } else if (s >= nextEnergy && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
+    } else if (s >= nextEnergy && !own.road && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
       // банка NOMAD ENERGY — на одной из трёх дорожек проезжей части, в свободной от машин
       const free = [open - 1, -1, 0, 1].filter((l) => !isReserved(l, s - 6));
       if (free.length) {
@@ -564,7 +566,7 @@ export function createTrack(scene) {
   // Cross a single lane, then stop. The destination is fixed well before
   // the encounter so the robot never chases a player dodging to the side.
   function tryRover(s,d,pace,px){
-    if(s<nextRover || s-d<70 || inDelivery(s,135) || convoy || taxiActive() ||
+    if(ride().road||s<nextRover || s-d<70 || inDelivery(s,135) || convoy || taxiActive() ||
        (roofRun && s<roofRun.to+28) || (works && s<works.to+28) ||
        (jam && s<jam.to+28) || (avenue.classic && stopsBetween(s-22,s+22).length))return false;
     const lanes=avenue.yard?[0,1]:avenue.wide?[-2,-1,0,1]:[-1,0,1];
@@ -591,7 +593,7 @@ export function createTrack(scene) {
   // Пешеход с тротуара выбегает на дорогу и застывает в одной полосе. Место известно заранее,
   // за секунду до встречи он уже стоит; полосы на его пути и полоса для объезда проверены.
   function tryJay(s,d,pace,px){
-    if(s<nextJay || avenue.park || s-d<78 || inDelivery(s,135) || convoy || taxiActive() || bayOffset(1,s)>0 ||
+    if(ride().road||s<nextJay || avenue.park || s-d<78 || inDelivery(s,135) || convoy || taxiActive() || bayOffset(1,s)>0 ||
        (roofRun && s<roofRun.to+28) || (works && s<works.to+28) || toyAt(s) ||
        (jam && s<jam.to+28) || stopsBetween(s-24,s+24).length)return false;
     const clear=l=>!reserved.some(r=>r.lane===l && r.from<s+8 && r.to>s-8) && lateCorridorClear(l,s,0,.9,d,pace);
@@ -757,7 +759,7 @@ export function createTrack(scene) {
 
   function wideRow(s,d,pace){
     const first=obstacles.length;
-    const open=nextGuide(-2,1),density=Math.min(.98,.93+.05*difficulty(s)+traffic*.07+.11*latePressure(s));
+    const open=nextGuide(-2,1),density=Math.min(.98,.93+.05*difficulty(s)+traffic*.07+.11*latePressure(s))*(ride().road?.76:1);   // машине с тротуара не помочь — рядов посвободнее
     let left=false,right=false;
     for(const lane of [-2,-1,0,1]){
       if(lane===open || taxiReserved(lane,s) || Math.random()>density)continue;
@@ -782,7 +784,7 @@ export function createTrack(scene) {
 
   // Свободный объезд справа. Банка стоит на крыше, а не под автобусом.
   function launchRow(s){
-    if(!underLrt(s) || convoy || roofRun && roofRun.to>s-20 || inDelivery(s,185))return false;
+    if(ride().road||!underLrt(s) || convoy || roofRun && roofRun.to>s-20 || inDelivery(s,185))return false;
     const end=railEnd(s);
     // с любого автобуса до платформы должно хватать места на подъём
     if(end<s+135 || !railEnd(s+50) || reserved.some(r=>r.lane===-1 && r.to>s-6 && r.from<s+52))return false;
@@ -846,7 +848,7 @@ export function createTrack(scene) {
       if (isReserved(lane, s)) continue;               // здесь проедет встречная машина
       if (stopBus && lane === 1) continue;             // тут встанет автобус у остановки
       if (i === open) {
-        if (s>160 && !forced && Math.random() < .16+.31*k+.22*late) types[i] = pick(ACTIONS);
+        if (s>160 && !forced && !ride().road && Math.random() < .16+.31*k+.22*late) types[i] = pick(ACTIONS);
       } else if (Math.random() > emptyChance) {
         // Дополнительный поток — легковые машины, без новых рядов препятствий.
         const rollType=Math.random();
@@ -1035,7 +1037,7 @@ export function createTrack(scene) {
       else farRows(d,speed);
     }
     if(avenue.wide && !quiet && !storm)wideBuses(d);
-    if((avenue.wide || avenue.yard) && !quiet && !storm)linePosts(d,px);
+    if((avenue.wide || avenue.yard) && !quiet && !storm && !ride().road)linePosts(d,px);
     // дорисовываем ряды до горизонта
     // обучение: дорога пустая, ряды начнутся за туманом, когда оно кончится
     if (quiet) nextRow = Math.max(nextRow, d + CFG.viewDistance + 10);
@@ -1082,11 +1084,11 @@ export function createTrack(scene) {
         if (end) { nextRow = end; continue; }
       }
       if (nextRow>=nextRail && launchRow(nextRow)) { nextRow+=64; continue; }
-      if (nextRow >= nextWorks && !gateSoon) {
+      if (nextRow >= nextWorks && !gateSoon && !ride().road) {
         const length=tryWorks(nextRow);
         if(length){ nextRow+=length+18; continue; }
       }
-      if (nextRow >= nextJam && !gateSoon) {
+      if (nextRow >= nextJam && !gateSoon && !ride().road) {
         const L = tryJam(nextRow);
         if (L) { nextRow += L + 16; continue; }
         nextJam = nextRow + 60;
@@ -1282,20 +1284,21 @@ export function createTrack(scene) {
 
   // Пересечение игрока с препятствиями. Возвращает препятствие или null.
   function hit(px, py, ph, d, fromD=d, fromX=px, fromY=py, rebound=null) {
+    const R=ride();
     for (const o of obstacles) {
       // Одна и та же боковина не должна перезапускать отскок каждый кадр.
       if(o===rebound)continue;
       const p = o.p;
-      if (o.s > d + .3) continue;
+      if (o.s > d + R.front) continue;
       let x=px,y=py;
-      if(o.s+p.len<d-.3){
+      if(o.s+p.len<d-R.back){
         // На самокате за один длинный кадр можно пересечь тонкий шлагбаум целиком.
-        if(o.v || o.k || fromD>=o.s-.3 || d<=fromD)continue;
+        if(o.v || o.k || fromD>=o.s-R.front || d<=fromD)continue;
         const u=(o.s+p.len/2-fromD)/(d-fromD);
         x=fromX+(px-fromX)*u;
         y=fromY+(py-fromY)*u;
       }
-      if (Math.abs(o.x - x) > p.w / 2 + 0.2) continue;
+      if (Math.abs(o.x - x) > p.w / 2 + R.half) continue;
       if (y >= p.y1 || y + ph <= p.y0) continue;
       if (p.top) { // на машину можно запрыгнуть: удар только если ниже крыши
         const top = topOver(p, d - 0.3 - o.s, d + 0.3 - o.s);
@@ -1484,7 +1487,7 @@ export function createTrack(scene) {
   function collect(px, py, ph, d, reachDown = false) {
     let n = 0;
     for (const c of coins) {
-      if (c.taken || Math.abs(c.s - d) > 0.9 || Math.abs(c.x - px) > 0.9) continue;
+      if (c.taken || Math.abs(c.s - d) > 0.9 || Math.abs(c.x - px) > (ride().road?1.25:.9)) continue;
       if ((!reachDown && c.y < py - 0.4) || c.y > py + ph + 0.4) continue;
       c.taken = 0.0001;
       n++;

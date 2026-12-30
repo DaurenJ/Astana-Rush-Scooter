@@ -65,6 +65,7 @@ export function createTutorial(root) {
       }
       return false;                      // дорога обычная, сразу с машинами
     },
+    road(on) { for (const q of ['up', 'down']) box.querySelector('.' + q).hidden = on; },   // машина не прыгает
     stop() { hide(); holdOff(); },
     // каждый кадр забега; true — игрок только что освоил ускорение
     sprint(dt, d, sprinting, can) {
