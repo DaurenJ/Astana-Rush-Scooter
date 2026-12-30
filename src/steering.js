@@ -1,17 +1,25 @@
 // Дорога непрерывна. Номер ближайшей полосы нужен только старым событиям и доставке.
 import {avenue, laneX, CFG} from './config.js';
-export function steer(st,dt,dx,keys,canCross){
+export function steer(st,dt,dx,keys,canCross,control={}){
   const lo=laneX(avenue.leftWalk,st.distance), hi=laneX(2,st.distance);
   const clamp=x=>Math.max(lo,Math.min(hi,x));
   const before=st.x;
-  const rate=14;
-  if(dx && Math.sign(dx)!==Math.sign(st.aim-before))st.aim=before;
-  st.aim=clamp(st.aim+dx);
-  if(keys)st.aim=clamp(before+keys*rate*dt);
-  let gap=st.aim-before;
-  const step=keys?gap:gap*(1-Math.exp(-dt*23));
-  let x=clamp(before+Math.sign(step)*Math.min(rate*dt,Math.abs(step)));
-  if(Math.abs(x-st.aim)<.002)x=st.aim;
+  // Clear the old target on reversal. A long fling cannot queue a trip across the road.
+  if(control.start || control.stop || (dx && dx*(st.aim-before)<0))st.aim=before;
+  // Preserve a complete short flick delivered between two animation frames.
+  if(control.start)st.singleFlick=!control.down;
+  if(control.stop || control.down || keys)st.singleFlick=false;
+  const limit=(control.down || st.singleFlick)?2.65:1.25;
+  const gap=Math.max(-limit,Math.min(limit,st.aim+dx-before));
+  st.aim=clamp(before+gap);
+  if(keys)st.aim=clamp(before+keys*14*dt);
+  const remaining=st.aim-before;
+  // A short time constant for small corrections, with a smooth speed limit for evasive turns.
+  const rate=19;
+  const follow=1-Math.exp(-dt*42);
+  const step=keys?remaining:Math.sign(remaining)*Math.min(Math.abs(remaining)*follow,rate*dt);
+  let x=clamp(before+step);
+  if(Math.abs(x-st.aim)<.003)x=st.aim;
   // Старая эстакада. Не пускаем в опору, но оставляем возможность развернуться.
   if(avenue.classic){
     const mid=-CFG.roadHalf-CFG.median/2;

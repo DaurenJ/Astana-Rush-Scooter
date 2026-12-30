@@ -1487,7 +1487,7 @@ function updateCamera(dt) {
   const lateral=dynamic?THREE.MathUtils.clamp(followX-camX,-1,1):0;
   bankView+=(lateral-bankView)*(1-Math.exp(-dt*11));
   landingDip*=Math.exp(-dt*14);
-  const k = 1 - Math.exp(-dt * 10);
+  const k = 1 - Math.exp(-dt * (dynamic ? 14 : 10));
   shake = Math.max(0, shake - dt * 2.5);
   camX += (followX-camX)*k;
   // Поворачиваем взгляд вслед за самой камерой, без переключения на границе полосы.

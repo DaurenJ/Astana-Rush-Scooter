@@ -316,7 +316,7 @@ export function createPlayer(scene) {
     const target = st.railX ?? laneX(st.lane,st.distance);
     if(free){
       const a=st.control;
-      if(a)steer(st,dt,a.dx,a.keys,a.canCross);
+      if(a)steer(st,dt,a.dx,a.keys,a.canCross,a);
       else {st.aim=st.x;st.vx=0;}
     }else{
       st.x=st.fromX+(target-st.fromX)*e;
@@ -375,7 +375,7 @@ export function createPlayer(scene) {
     st.wJump += ((st.air ? 1 : 0) - st.wJump) * k;
     st.wSlide += ((st.slideT > 0 ? 1 : 0) - st.wSlide) * k;
 
-    const targetLean=free ? THREE.MathUtils.clamp(st.vx/11,-1,1) : st.laneT<1 ? Math.sign(target-st.fromX)*Math.sin(Math.PI*st.laneT)*Math.min(1,Math.abs(target-st.fromX)/CFG.laneWidth) : 0;
+    const targetLean=free ? Math.tanh(st.vx/12) : st.laneT<1 ? Math.sign(target-st.fromX)*Math.sin(Math.PI*st.laneT)*Math.min(1,Math.abs(target-st.fromX)/CFG.laneWidth) : 0;
     // Смотрим вдоль изгиба тротуара с небольшим опережением.
     // На выходе из кармана уклон меняет знак, на прямом участке он нулевой.
     let bend=0, heading=0, curve=0;
@@ -395,13 +395,13 @@ export function createPlayer(scene) {
     if(ride.visible){
       ride.userData.roll(speed*dt,dt);
       const k=1-Math.exp(-dt*22);
-      rideFrame.rotation.y+=(-heading-targetLean*.29-rideFrame.rotation.y)*k;
+      rideFrame.rotation.y+=(-heading-targetLean*.235-rideFrame.rotation.y)*k;
       rideFrame.rotation.z+=(-curve*.135-rideFrame.rotation.z)*k;
-      fork.rotation.y+=(-curve*.19-targetLean*.16-fork.rotation.y)*k;
+      fork.rotation.y+=(-curve*.19-targetLean*.13-fork.rotation.y)*k;
     }else straighten();
     // При свайпе приоритет у перестроения, к концу шага следуем изгибу.
     const steerTarget=targetLean+bend*e*(1-Math.abs(targetLean));
-    motion.steer+=(steerTarget-motion.steer)*(1-Math.exp(-dt*31));
+    motion.steer+=(steerTarget-motion.steer)*(1-Math.exp(-dt*(free?18:31)));
     motion.shoulder+=(motion.steer-motion.shoulder)*(1-Math.exp(-dt*14));
     const u=Math.min(1,motion.age/(.19+.065*motion.impact));
     motion.compression=motion.impact*6.75*u*(1-u)*(1-u);
