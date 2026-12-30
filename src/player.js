@@ -243,7 +243,7 @@ export function createPlayer(scene) {
   const motion={};
   function resetMotion(){
     selectRide(false); st.aim=st.x;st.vx=0;st.control=null;
-    Object.assign(motion,{stepScale:1,steer:0,shoulder:0,launch:v0,impact:0,age:1,giveSide:1,unloading:false,compression:0,sway:0,bob:0});
+    Object.assign(motion,{stepScale:1,steer:0,shoulder:0,launch:v0,impact:0,age:1,vx:0,push:0,giveSide:1,unloading:false,compression:0,sway:0,bob:0});
     st.footstep=false;
   }
   resetMotion();
@@ -420,12 +420,16 @@ export function createPlayer(scene) {
     }
     if(ride.visible){
       ride.userData.roll(speed*dt,dt);
-      const k=1-Math.exp(-dt*22);
-      // машина честно доворачивает носом туда, куда едет, и чуть кренится наружу
-      const nose=inCar()?Math.atan2(st.vx||0,Math.max(7,speed))*.8:targetLean*.235;
-      rideFrame.rotation.y+=(-heading-nose-rideFrame.rotation.y)*(inCar()?1-Math.exp(-dt*13):k);
-      rideFrame.rotation.z+=((inCar()?targetLean*.05:-curve*.135)-rideFrame.rotation.z)*(inCar()?1-Math.exp(-dt*8):k);
-      fork.rotation.y+=(-curve*.19-targetLean*.13-fork.rotation.y)*k;
+      // нос доворачивает туда, куда едем; машина чуть кренится наружу
+      const own=pick(), vx=free ? st.vx||0 : 0, soft=(rate)=>1-Math.exp(-dt*rate);
+      const nose=free ? Math.atan2(vx,Math.max(7,speed))*own.yaw : targetLean*.235;
+      // Двухколёсный ложится в поворот от бокового ускорения: сначала внутрь, на выходе встаёт и чуть отыгрывает.
+      const push=dt>0 ? THREE.MathUtils.clamp((vx-(motion.vx||0))/dt,-60,60) : 0;motion.vx=vx;
+      motion.push=(motion.push||0)+(push-(motion.push||0))*soft(14);
+      const bank=own.bank && free ? THREE.MathUtils.clamp(vx*.036+motion.push*.0045,-own.bank,own.bank) : 0;
+      rideFrame.rotation.y+=(-heading-nose-rideFrame.rotation.y)*soft(13);
+      rideFrame.rotation.z+=((own.road ? targetLean*.05 : -curve*.135-bank)-rideFrame.rotation.z)*soft(own.road ? 8 : 12);
+      fork.rotation.y+=(-curve*.19-THREE.MathUtils.clamp(motion.push*.007+nose*.25,-.3,.3)-fork.rotation.y)*soft(16);
     }else straighten();
     // При свайпе приоритет у перестроения, к концу шага следуем изгибу.
     const steerTarget=targetLean+bend*e*(1-Math.abs(targetLean));
@@ -440,7 +444,7 @@ export function createPlayer(scene) {
     m.root.position.set(st.x, st.y, 0);
     // при смене полосы корпус слегка наклоняется в сторону движения
     const laneVel=motion.steer;
-    m.root.rotation.z=inCar()?0:-laneVel*(hero && !ride.visible ? .074 : .18*pick().lean);
+    m.root.rotation.z=ride.visible && st.railX==null ? 0 : -laneVel*(hero ? .074 : .18);   // на колёсах наклоняется сама рама
     m.root.rotation.y=hero || inCar() ? 0 : -laneVel*.15;
     if(hero)hero.holder.visible=!inCar(); else m.body.visible=!inCar();
     if(hero) return;

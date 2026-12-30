@@ -1,12 +1,13 @@
 // Транспорт на выбор. Всё, чем самокат, скутер и машина отличаются в езде, — здесь.
 // half — половина ширины при столкновениях, front/back — сколько метров вперёд и назад от центра;
+// yaw — насколько нос доворачивает по ходу; bank — наклон двухколёсных в поворот, радиан.
 // road — только по проезжей части, без прыжков: дорога для неё строится с гарантированным проездом.
 import {avenue, laneX} from './config.js';
 const KEY='astanaScooter.ride';
 export const RIDES={
-  kick:{name:'Самокат',half:.2,front:.3,back:.3,high:1.75,low:.8,speed:1,settle:.05,topSpeed:21,punch:300,keySpeed:12,lean:1,hum:1},
-  moped:{name:'Скутер',half:.27,front:.6,back:.6,high:1.75,low:.95,speed:1.06,settle:.062,topSpeed:18,punch:230,keySpeed:11,lean:1.35,hum:.72},
-  car:{name:'Машина',half:.74,front:1.85,back:1.85,high:1.45,low:1.45,speed:1.12,settle:.105,topSpeed:12,punch:95,keySpeed:8.5,lean:.22,hum:.5,road:true},
+  kick:{name:'Самокат',half:.2,front:.3,back:.3,high:1.75,low:.8,speed:1,settle:.08,topSpeed:14.5,punch:140,keySpeed:10,bank:.30,yaw:.85,hum:1},
+  moped:{name:'Скутер',half:.27,front:.6,back:.6,high:1.75,low:.95,speed:1.06,settle:.092,topSpeed:13,punch:112,keySpeed:9.2,bank:.36,yaw:.8,hum:.72},
+  car:{name:'Машина',half:.74,front:1.85,back:1.85,high:1.45,low:1.45,speed:1.12,settle:.105,topSpeed:12,punch:95,keySpeed:8.5,yaw:.8,hum:.5,road:true},
 };
 let id='kick';
 try{const v=new URLSearchParams(location.search).get('ride')||localStorage.getItem(KEY);if(v in RIDES)id=v;}catch{/* приватный режим */}
