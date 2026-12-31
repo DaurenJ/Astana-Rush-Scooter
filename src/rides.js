@@ -2,7 +2,7 @@
 // half — половина ширины при столкновениях, front/back — метры вперёд и назад от центра;
 // settle — за сколько секунд догоняем палец; topSpeed, punch, keySpeed — боковая скорость, разгон вбок и скорость со стрелок;
 // bank — наклон двухколёсных; harm — урон от лобового удара, %; pull — разгон после удара;
-// road — только проезжая часть, без прыжков (дорога строится с проездом).
+// road — машина: не прыгает, поэтому на проезжей части всегда есть проезд; тротуар — по желанию.
 import {avenue, laneX} from './config.js';
 const KEY='astanaScooter.ride';
 export const RIDES={
@@ -22,6 +22,6 @@ export function chooseRide(v){
 // где можно ехать поперёк улицы
 export function limits(s){
   if(!RIDES[id].road)return [laneX(avenue.leftWalk,s),laneX(2,s)];
-  const left=avenue.wide?-2:avenue.yard?0:-1;
-  return [laneX(left,s)-.28,laneX(1,s)+.28];
+  // машина заезжает и на тротуары; на проспекте слева — разделитель с LRT, туда ей нельзя
+  return [avenue.classic ? laneX(-1,s)-.28 : laneX(avenue.leftWalk,s)-.05,laneX(2,s)+.05];
 }

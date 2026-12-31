@@ -1928,6 +1928,8 @@ function step(real) {
   const leftEdge=avenue.classic?-CFG.roadHalf-CFG.median-CFG.farRoad:avenue.wide?avenue.left:avenue.yardLeft;
   const medianY=avenue.classic ? medianHeight(xStreet) : 0;
   const curb=CFG.curbHeight*THREE.MathUtils.smoothstep(Math.max(xStreet-rightEdge,leftEdge-bayOffset(-1,player.st.distance)-xStreet),-.48,.48);
+  // одним бортом на бордюре машина кренится
+  {const lean=e=>Math.max(0,1-(e/1.05)**2);player.st.kerb=ride().road?lean(xStreet-rightEdge)-(avenue.classic?0:lean(leftEdge-bayOffset(-1,player.st.distance)-xStreet)):0;}
   player.setGround(Math.max(railFloor(dt),curb,medianY, track.groundAt(player.st.x, player.st.y, player.st.distance)));
   const wasAir = player.st.air;
   const fromD=player.st.distance, fromX=player.st.x, fromY=player.st.y;
@@ -2146,9 +2148,10 @@ function step(real) {
   gasView+=((state==='run'?THREE.MathUtils.clamp((gasK-1)/.1*.4,0,1):0)-gasView)*(1-Math.exp(-dt*4));
   skid||=createSkid(scene);skid.update(dt,player.st,speed);
   if(state==='run'){
-    const ps=player.st, lane=ps.lane, kerb=l=>!ride().road && (l===WALK||l===avenue.leftWalk);
-    if(feltLane!==null && feltLane!==lane && !ps.air && !railUntil)feel(kerb(lane)!==kerb(feltLane)?'curb':'line');
+    const ps=player.st, lane=ps.lane, kerb=l=>l===WALK||l===avenue.leftWalk;
+    if(feltLane!==null && feltLane!==lane && !ps.air && !railUntil){const step=kerb(lane)!==kerb(feltLane);feel(step?'curb':'line');if(step && ride().road){landingDip=.09;audio.impact('side',.22,false);}}
     feltLane=lane;
+    if(track.takeFright())audio.horn(false);
     if(feltAir && !ps.air)feel('land');
     feltAir=ps.air;
     skidT-=dt;scrapeT-=dt;

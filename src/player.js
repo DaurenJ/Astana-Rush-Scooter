@@ -429,7 +429,7 @@ export function createPlayer(scene) {
       motion.push=(motion.push||0)+(push-(motion.push||0))*soft(14);
       const bank=own.bank && free ? THREE.MathUtils.clamp(vx*.036+motion.push*.0045,-own.bank,own.bank) : 0;
       rideFrame.rotation.y=free ? -nose : rideFrame.rotation.y+(-heading-nose-rideFrame.rotation.y)*soft(13);
-      rideFrame.rotation.z+=((own.road ? THREE.MathUtils.clamp(motion.push*.0021,-.075,.075) : -curve*.135-bank)-rideFrame.rotation.z)*soft(own.road ? 8 : 12);
+      rideFrame.rotation.z+=((own.road ? THREE.MathUtils.clamp(motion.push*.0021,-.075,.075)+(st.kerb||0)*.085 : -curve*.135-bank)-rideFrame.rotation.z)*soft(own.road ? 8 : 12);
       fork.rotation.y+=(-curve*.19-(st.wheel||0)*.34-fork.rotation.y)*soft(16);
     }else straighten();
     // При свайпе приоритет у перестроения, к концу шага следуем изгибу.

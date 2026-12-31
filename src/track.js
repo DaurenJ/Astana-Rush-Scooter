@@ -529,6 +529,7 @@ export function createTrack(scene) {
     }
     return guideLane;
   }
+  let fright=false;                    // прохожий отскочил от машины — водитель сигналит
   function strolling(lane,s,d,pace){
     // Место встречи остаётся у запланированного ряда даже при ускорении курьера.
     const speed=rnd(1.04,1.55)*(Math.random()<.32 ? -1 : 1);
@@ -1132,7 +1133,13 @@ export function createTrack(scene) {
         o.x=laneX(1)+dx*u*u*(3-2*u);
         o.obj.rotation.y=Math.PI-Math.atan(dx*6*u*(1-u)/18);
       }
-      if(o.type==='walker')o.x=laneX(o.lane,o.s+o.p.len/2);
+      if(o.type==='walker'){
+        o.x=laneX(o.lane,o.s+o.p.len/2);
+        if(ride().road){
+          if(o.fled===undefined && o.s-d<Math.max(11,speed*1.25) && o.s-d>-4 && Math.abs(o.x-px)<3.1){o.fled=0;fright=true;}
+          if(o.fled!==undefined){o.fled+=dt;const u=Math.min(1,o.fled/.42);o.x+=(o.lane===2?1:-1)*2.1*u*(2-u);}
+        }
+      }
       if(o.obj.userData.vehicle) roll(o.obj,Math.abs(o.s-before),o.stopAt!==undefined && o.stopAt-o.s<6);
     }
     // встречная моргает дальним: две вспышки фар, когда до игрока 30–50 м
@@ -1286,6 +1293,7 @@ export function createTrack(scene) {
   }
 
   // Сбитое: мелочь улетает кувырком, машину отбрасывает и разворачивает. Дальше оно не мешает.
+  function takeFright(){const v=fright;fright=false;return v;}
   function fling(o,side,ahead,light){
     if(!obstacles.includes(o) || o.type==='railgate' || o.hurt)return;
     o.k=o.v=0;o.hurt={vx:side,vs:ahead,vy:light?rnd(3.5,6):0,y:0,spin:light?rnd(-8,8):side*.32,light};
@@ -1302,7 +1310,7 @@ export function createTrack(scene) {
   function hit(px, py, ph, d, fromD=d, fromX=px, fromY=py, rebound=null) {
     const R=ride();
     for (const o of obstacles) {
-      if(o.hurt)continue;
+      if(o.hurt || o.type==='walker' && R.road)continue;          // прохожие от машины отскакивают сами
       // Одна и та же боковина не должна перезапускать отскок каждый кадр.
       if(o===rebound)continue;
       const p = o.p;
@@ -1514,7 +1522,7 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { addGate, fling, clearVehicles, stopsNear: (a, b) => stopsBetween(a, b).length > 0, busStops, clearAhead,  setToyCheck(fn){toyAt=fn;}, warmTraffic, stock:()=>[...Object.values(pools).flat(),...Object.values(powerPool).flat()], setRoofSource(fn){roofSource=fn;}, setDropSource(fn){dropAt=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
+  return { addGate, fling, takeFright, clearVehicles, stopsNear: (a, b) => stopsBetween(a, b).length > 0, busStops, clearAhead,  setToyCheck(fn){toyAt=fn;}, warmTraffic, stock:()=>[...Object.values(pools).flat(),...Object.values(powerPool).flat()], setRoofSource(fn){roofSource=fn;}, setDropSource(fn){dropAt=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }
 
 
