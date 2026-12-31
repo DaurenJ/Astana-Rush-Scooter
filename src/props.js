@@ -134,13 +134,36 @@ const pickLivery = () => {
 
 // бок: canvas 1024×256 = 11 м × 2.88 м; frontLeft — перед автобуса слева на холсте
 // Силуэты за тонированными стёклами рисуем один раз на общих текстурах.
-function passenger(c,x,y,size,color) {
-  c.save(); c.translate(x,y); c.scale(size,size);
-  c.fillStyle=color;
-  c.beginPath(); c.ellipse(0,0,10,13,0,0,Math.PI*2); c.fill();
-  c.fillRect(-5,9,10,8);
-  c.beginPath(); c.moveTo(-20,48); c.lineTo(-18,22);
-  c.quadraticCurveTo(-14,10,11,15); c.lineTo(19,23); c.lineTo(21,48); c.fill();
+// Люди в салоне: приглушённые цвета, видны только выше подоконника. px — пикселей в метре.
+const SKIN = ['#a98567', '#8f6c50', '#b8957a'], HAIR = ['#17120f', '#241a14', '#3a2a20', '#55504c'], WEAR = ['#3c4a5e', '#5d4038', '#4b5146', '#6a6258', '#2f3542', '#6b3f45'];
+function bust(c, x, y, px, n, behind = false) {            // спереди или со спины; (x, y) — середина головы
+  const r = .105 * px;
+  c.save(); c.translate(x, y);
+  c.fillStyle = WEAR[n % 6]; c.beginPath(); c.moveTo(-.25 * px, .75 * px); c.bezierCurveTo(-.26 * px, .3 * px, -.21 * px, .235 * px, -.07 * px, .185 * px); c.lineTo(.07 * px, .185 * px); c.bezierCurveTo(.21 * px, .235 * px, .26 * px, .3 * px, .25 * px, .75 * px); c.fill();
+  c.fillStyle = SKIN[n % 3]; c.fillRect(-.05 * px, .06 * px, .1 * px, .15 * px);
+  c.beginPath(); c.ellipse(0, 0, r * .84, r * 1.12, 0, 0, 7); c.fill();
+  c.fillStyle = HAIR[n % 4]; c.beginPath();
+  if (behind) c.ellipse(0, -.012 * px, r * .93, r * 1.14, 0, 0, 7); else { c.ellipse(0, -.022 * px, r * .95, r * 1.12, 0, Math.PI * 1.02, Math.PI * 1.98); c.quadraticCurveTo(0, -.075 * px, -r * .95, -.03 * px); }
+  c.fill(); c.restore();
+}
+function rider(c, x, y, px, dir, n) {                       // в профиль, лицом по ходу (dir = ±1)
+  c.save(); c.translate(x, y); c.scale(dir * px, px);
+  c.fillStyle = WEAR[(n * 5 + 1) % 6]; c.beginPath(); c.moveTo(-.17, .95); c.bezierCurveTo(-.2, .5, -.19, .25, -.055, .185); c.lineTo(.045, .19); c.bezierCurveTo(.13, .25, .17, .5, .19, .95); c.fill();
+  c.fillStyle = SKIN[n % 3]; c.beginPath(); c.moveTo(-.05, .05); c.lineTo(-.055, .215); c.lineTo(.045, .215); c.lineTo(.03, .08); c.fill();
+  c.beginPath(); c.ellipse(.012, 0, .087, .112, -.08, 0, 7); c.fill(); c.beginPath(); c.moveTo(.09, -.02); c.lineTo(.12, .025); c.lineTo(.088, .04); c.fill();
+  c.fillStyle = HAIR[(n * 3) % 4]; c.beginPath(); c.moveTo(.075, -.075); c.bezierCurveTo(.05, -.15, -.1, -.15, -.105, -.02);
+  if (n % 3 === 1) { c.bezierCurveTo(-.115, .1, -.12, .2, -.09, .23); c.lineTo(-.035, .2); c.lineTo(-.03, .02); } else { c.lineTo(-.09, .06); c.lineTo(-.045, .055); }
+  c.lineTo(-.02, -.045); c.closePath(); c.fill(); c.restore();
+}
+// где кто сидит: метры от передка и рост головы; у дверей стоят, часть мест пустые
+const RIDERS = [[2.05, 1.86], [2.75, 1.9], [3.5, 1.84], [4.15, 1.88], [4.85, 2.26], [6.75, 1.87], [8.1, 1.9], [8.75, 1.83], [9.95, 1.92]];
+const SEATS = [1.85, 2.55, 3.3, 3.95, 6.55, 7.2, 7.9, 8.55, 9.15, 9.75];
+function cabin(c, X, Y, px, frontLeft, seat, pole) {
+  const x0 = Math.min(X(0), X(BUS_L)), y0 = Y(2.55), y1 = Y(1.22), dir = frontLeft ? -1 : 1;
+  c.save(); c.beginPath(); c.rect(x0, y0, Math.abs(X(BUS_L) - X(0)), y1 - y0); c.clip();
+  RIDERS.forEach(([m, y], n) => rider(c, X(m), Y(y), px, dir, n));
+  c.fillStyle = seat; for (const m of SEATS) { c.beginPath(); c.roundRect(X(m + .08) - .055 * px, Y(1.72), .11 * px, Y(1.1) - Y(1.72), .04 * px); c.fill(); }
+  c.fillStyle = pole; for (const m of [1.7, 4.7, 6.45, 9.4]) c.fillRect(X(m), y0, Math.max(1, .022 * px), y1 - y0);
   c.restore();
 }
 function windowTint(c,x,y,w,h) {
@@ -153,7 +176,7 @@ function windowTint(c,x,y,w,h) {
 // Тёмно-синее стекло: шейдер блеска узнаёт его по цвету и отражает в нём небо (skyGloss в fleet.js)
 const PANE = '#0d1826', BLACK = '#0a0c0f';
 const rr = (c, x, y, w, h, q, col) => { c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w, h, q); c.fill(); };
-const PILLARS = [1.62, 3.05, 4.55, 6.62, 8.05, 9.5];
+const PILLARS = [1.6, 3.05, 4.5, 5.95, 7.4, 8.85, 10.3];
 function busSide(key, frontLeft, doors, logoAt = 3.4) {
   const L = LIVERIES[key];
   const H = BUS_Y1 - BUS_Y0;
@@ -164,11 +187,7 @@ function busSide(key, frontLeft, doors, logoAt = 3.4) {
     c.fillStyle = L.body; c.fillRect(0, 0, w, h);
     rect(0, BUS_L, BUS_Y0, 0.78, L.skirt);                                // юбка
     rect(0, BUS_L, 1.22, 2.88, L.band);                                   // ленточное остекление
-    for(let i=0;i<14;i++) {
-      const x=X(0.65+i*0.74);
-      if(i%4!==2) passenger(c,x,Y(i%3===0?2.24:2.04),1.24,i%3?'#374857':'#46576a');
-      rect(0.47+i*0.74,0.51+i*0.74,1.35,2.76,'#a8894d');
-    }
+    c.globalAlpha = .62; cabin(c, X, Y, w / BUS_L, frontLeft, '#33475c', '#9a8452'); c.globalAlpha = 1;
     windowTint(c,0,Y(2.88),w,Y(1.22)-Y(2.88));
     rect(0,BUS_L,2.55,2.59,'#121820');
     for (let m = 1.6; m < BUS_L - 0.3; m += 1.45) rect(m, m + 0.07, 1.22, 2.88, '#3a454f');  // стойки
@@ -221,7 +240,7 @@ function busSideNight(frontLeft, doors) {
     const pane = (a, b, y0) => { const x0 = Math.min(X(a), X(b)), ww = Math.abs(X(b) - X(a)), q = c.createLinearGradient(0, Y(2.86), 0, Y(y0)); q.addColorStop(0, '#f3dcae'); q.addColorStop(.3, '#a8905f'); q.addColorStop(1, '#3a3020'); c.fillStyle = q; c.fillRect(x0, Y(2.86), ww, Y(y0) - Y(2.86)); };
     for (let i = 0; i < posts.length - 1; i++) pane(posts[i] + .07, posts[i + 1] - .05, 1.23);
     if (doors) for (const [a, b] of [[0.25, 1.45], [5.0, 6.3]]) { c.fillStyle = '#000'; c.fillRect(Math.min(X(a), X(b)) - 2, Y(2.92), Math.abs(X(b) - X(a)) + 4, h); pane(a + .06, (a + b) / 2 - .035, .55); pane((a + b) / 2 + .035, b - .06, .55); }
-    for (let i = 0; i < 13; i++) { const m = 1 + i * .74; if (i % 4 !== 2) passenger(c, X(m), Y(i % 3 ? 1.95 : 2.2), .6, '#120f0c'); c.fillStyle = '#4a3a1c'; c.fillRect(X(m + .35), Y(2.8), 1.5, Y(1.3) - Y(2.8)); }
+    c.globalAlpha = .9; cabin(c, X, Y, w / BUS_L, frontLeft, '#26323f', '#5d4a24'); c.globalAlpha = 1;
   }));
 }
 // передок и корма рисуются в координатах 256×296, но в полтора раза чётче
@@ -243,7 +262,7 @@ function busFront(key, route) {
     c.fillStyle = L.front; c.fillRect(0, 0, w, h);
     c.fillStyle = key === 'iveco' ? L.belt : L.roof; c.fillRect(0, 0, w, Y(2.95));    // кромка крыши
     c.fillStyle = '#10151a'; c.fillRect(10, Y(2.95), w - 20, Y(0.98) - Y(2.95));      // лобовое стекло
-    passenger(c,184,Y(1.88),1.3,'#364355');
+    c.globalAlpha = .6; bust(c, 184, Y(1.92), 103, 4); c.strokeStyle = '#0c1016'; c.lineWidth = 5; c.beginPath(); c.ellipse(184, Y(1.2), 25, 12, 0, Math.PI, Math.PI * 2); c.stroke(); c.globalAlpha = 1;
     windowTint(c,10,Y(2.56),w-20,Y(0.98)-Y(2.56));
     c.strokeStyle='#131b26'; c.lineWidth=4;
     for(const x of [27,138]) {c.beginPath(); c.moveTo(x,Y(1.31)); c.lineTo(x+76,Y(1.02)); c.stroke();}
@@ -272,7 +291,7 @@ function busBack(key, route) {
     c.fillStyle = L.roof; c.fillRect(0, 0, w, Y(2.95));
     c.fillStyle = L.skirt; c.fillRect(0, Y(0.78), w, h);
     c.fillStyle = '#10151a'; c.fillRect(22, Y(2.85), w - 44, Y(1.95) - Y(2.85));     // заднее стекло
-    for(const x of [47,98,187]) passenger(c,x,Y(2.38),0.82,'#384b58');
+    c.save(); c.beginPath(); c.rect(22, Y(2.85), w - 44, Y(1.95) - Y(2.85)); c.clip(); c.globalAlpha = .6; [50, 92, 180, 214].forEach((x, n) => bust(c, x, Y(2.27 - n % 2 * .04), 100, n + 1, true)); c.restore();
     windowTint(c,22,Y(2.85),w-44,Y(1.95)-Y(2.85));
     c.fillStyle = '#050607'; c.fillRect(70, Y(2.82), w - 140, Y(2.6) - Y(2.82));       // номер маршрута
     c.fillStyle = '#ffae22'; c.font = 'bold 20px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -701,8 +720,8 @@ function busAtlas(id, mats) {
     const glow = (night) => canvasTex(512, 512, (c) => { c.fillStyle = '#000'; c.fillRect(0, 0, 512, 512); c.scale(.5, .5); if (night) { c.drawImage(busSideNight(true, false).image, 0, 0, 1024, 256); c.drawImage(busSideNight(false, true).image, 0, 256, 1024, 256); } for (const q of [4, 5]) { const [x, y, w, h] = ATLAS[q]; c.drawImage(mats[q].emissiveMap.image, x, y, w, h); if (night) {      // салон через стекло: светлый потолок с лампами, головы и спинки сидений
         const X0 = x + w * (q === 4 ? .06 : .09), W = w * (q === 4 ? .88 : .82), Y0 = y + h * (q === 4 ? .222 : .215), H = h * (q === 4 ? .5 : .225), l = c.createLinearGradient(0, Y0, 0, Y0 + H);
         l.addColorStop(0, '#6e5c3c'); l.addColorStop(.25, '#3d3220'); l.addColorStop(1, '#0c0a07'); c.save(); c.beginPath(); c.roundRect(X0, Y0, W, H, 10); c.clip(); c.fillStyle = l; c.fillRect(X0, Y0, W, H);
-        c.fillStyle = '#8d7850'; for (const u of [.3, .7]) { c.beginPath(); c.moveTo(X0 + W * (u - .05), Y0); c.lineTo(X0 + W * (u + .05), Y0); c.lineTo(X0 + W * (.5 + (u - .5) * .5 + .012), Y0 + H * .3); c.lineTo(X0 + W * (.5 + (u - .5) * .5 - .012), Y0 + H * .3); c.fill(); }
-        c.fillStyle = '#0a0806'; for (const [u, k] of (q === 4 ? [[.76, 1.3]] : [[.12, 1], [.3, .8], [.46, .6], [.62, .75], [.86, 1.05]])) { const r = 17 * k, cx = X0 + W * u, cy = Y0 + (q === 4 ? H * .5 : H * .62); c.beginPath(); c.arc(cx, cy, r * .62, 0, 7); c.ellipse(cx, cy + r * 2, r * 1.25, r * 1.5, 0, 0, 7); c.fill(); }
+        c.fillStyle = '#6f6040'; for (const u of [.3, .7]) { c.beginPath(); c.moveTo(X0 + W * (u - .05), Y0); c.lineTo(X0 + W * (u + .05), Y0); c.lineTo(X0 + W * (.5 + (u - .5) * .5 + .012), Y0 + H * .3); c.lineTo(X0 + W * (.5 + (u - .5) * .5 - .012), Y0 + H * .3); c.fill(); }
+        c.globalAlpha = .62; for (const [u, v, n] of (q === 4 ? [[.76, .4, 4]] : [[.13, .52, 1], [.33, .56, 2], [.745, .52, 3], [.905, .56, 4]])) bust(c, X0 + W * u, Y0 + H * v, w * .4, n, q === 5); c.globalAlpha = 1;
         c.restore(); } } });
     m.userData.glow = [glow(false), glow(true)]; m.emissive.set(0xffffff); m.emissiveIntensity = 1.4; m.emissiveMap = m.userData.glow[+busNight]; busLit.push(m);
     return m;
