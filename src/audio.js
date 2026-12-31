@@ -162,6 +162,18 @@ function noise(t, dur, { scrape = false, vol = 0.3, freq = 1200, q = 0.8, type =
 }
 
 let paused=false;
+let lastHit=-9, lastSkid=-9, lastPass=-9;
+// глухой удар: низкочастотный шум с мягким началом
+function thud(t, dur, vol, freq) {
+  if (!noiseBuf) noise(t, .02, { vol: .0001 });
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = noiseBuf; f.type = 'lowpass'; f.Q.value = .3;
+  f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(freq * .35, t + dur);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(.0002, vol), t + .014); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  s.connect(f); f.connect(g); g.connect(sfxBus);
+  s.onended = () => { s.disconnect(); f.disconnect(); g.disconnect(); };
+  s.start(t, Math.random() * .5); s.stop(t + dur + .02);
+}
 let carBuffer = null;
 // Auto24 by ArttuSal (CC0), one-second excerpt, https://freesound.org/s/773809/
 async function loadCarPass() {
@@ -246,6 +258,14 @@ export const audio = {
   },
   jump() { movement('jump', .32); },
   land() { movement('land', .31, .96 + Math.random() * .08); },
+  // шины в заносе: мягкое низкое шуршание, не чаще раза в секунду и не поверх удара
+  skid() {
+    if (!ctx || paused || !enabled) return;
+    const t = ctx.currentTime;
+    if (t - lastSkid < 1 || t - lastHit < .7) return;
+    lastSkid = t;
+    noise(t, .5, { scrape: true, vol: .13, freq: 620, to: 380, q: .6 });
+  },
   slide() {
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -255,16 +275,19 @@ export const audio = {
   lane() { movement('turn', .135); },
   carPass(dx, eta) {
     if (!carBuffer || paused || !enabled || ctx.state !== 'running') return;
+    if (ctx.currentTime - lastPass < 1.1 || ctx.currentTime - lastHit < .5) return;   // в плотном потоке — не от каждой машины
+    lastPass = ctx.currentTime;
     const source = ctx.createBufferSource(), level = ctx.createGain();
     source.buffer = carBuffer;
     const now = ctx.currentTime, peak = now + Math.max(.06, eta);
-    const volume = .78 - .12 * Math.abs(dx);
+    const volume = .4 - .06 * Math.abs(dx);
     level.gain.setValueAtTime(0, now);
     level.gain.linearRampToValueAtTime(volume * .32, (now + peak) / 2);
     level.gain.linearRampToValueAtTime(volume, peak);
     level.gain.linearRampToValueAtTime(volume * .32, (peak + now + 1) / 2);
     level.gain.linearRampToValueAtTime(0, now + 1);
-    source.connect(level);
+    const soft = ctx.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 1500; soft.Q.value = .4;
+    source.connect(soft); soft.connect(level);
     if (ctx.createStereoPanner) {
       const pan = ctx.createStereoPanner();
       pan.pan.value = dx * .18;
@@ -454,22 +477,23 @@ export const audio = {
     tone(300, t, 0.18, { type: 'triangle', vol: 0.25, to: 160 });
     noise(t, 0.1, { vol: 0.15, freq: 800 });
   },
+  // Удары глухие и низкие: без резкого высокого шума, который слышался как хлыст.
   impact(kind,force,fatal) {
     if (!ctx) return;
     const t=ctx.currentTime, level=force*(fatal?1:.72);
+    if(!fatal && t-lastHit<.16)return;
+    lastHit=t;
     if(kind==='walker'||kind==='side'){
-      // Шорох одежды и короткий глухой толчок плечом.
-      noise(t,.14,{vol:.13*level,freq:1250,to:540,q:.65});
-      tone(155,t,.1,{vol:.14*level,to:86});
+      tone(118,t,.16,{vol:.2*level,to:62,attack:.012});
+      thud(t,.2,.16*level,420);
     }else if(kind==='trip'){
-      noise(t,.15,{scrape:true,vol:.19*level,freq:1750,to:650,q:.8});
-      tone(128,t+.115,.13,{vol:.23*level,to:58});
-      noise(t+.12,.09,{vol:.12*level,freq:610});
+      tone(132,t,.17,{vol:.24*level,to:60,attack:.01});
+      thud(t,.18,.17*level,560);
     }else{
       const heavy=kind==='heavy';
-      tone(heavy?112:165,t,heavy ? .34 : .21,{vol:.34*level,to:heavy?42:72});
-      noise(t,.18,{vol:.23*level,freq:heavy?830:1340,to:300,q:.55});
-      if(heavy || kind==='car')noise(t+.025,.16,{vol:.09*level,freq:3600,to:1600,q:1.6});
+      tone(heavy?92:124,t,heavy ? .42 : .3,{vol:.4*level,to:heavy?36:48,attack:.008});
+      thud(t,heavy ? .36 : .27,.34*level,heavy?380:620);
+      tone(heavy?210:265,t+.02,.16,{type:'triangle',vol:.055*level,to:150,attack:.014});   // кузов
     }
     if(fatal){
       tone(95,t+.32,.26,{vol:.19*level,to:42});

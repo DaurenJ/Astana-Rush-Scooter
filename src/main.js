@@ -717,7 +717,7 @@ function updateThrill(dt){
       o.nearPaid=true;
       st.nearT=.42;st.nearSide=Math.sign(st.x-o.x)||1;
       if(!corner.reduced.matches)thrill.slowT=.2;
-      audio.whoosh?.();
+      if(!ride().road)audio.whoosh?.();                 // у машины свист рядом с ударом резал слух
       thrill.pay(t('Чуть не задел!'),500);
       break;
     }
@@ -2157,7 +2157,7 @@ function step(real) {
     feltAir=ps.air;
     skidT-=dt;scrapeT-=dt;
     if((ps.slip||0)>.35 && speed>6 && !ps.air)feel('slip');
-    if((ps.slip||0)>.45 && speed>6 && skidT<=0){skidT=.45;audio.slide();}
+    if((ps.slip||0)>.45 && speed>6 && skidT<=0){skidT=.45;audio.skid();}
     if((ps.scrape||0)>2.2 && !ps.air){feel('scrape');if(ride().road && scrapeT<=0){scrapeT=.5;runFx.burst(ps,'hit',weather.winter,Math.sign(ps.x));audio.impact('side',.35,false);gasK*=.96;}}
   }else feltLane=null;
   updateCamera(real);
