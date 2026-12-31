@@ -37,7 +37,7 @@ const LIGHT = {
   night:    {sky:0x9aa8c4,ground:0x857668,hemi:.8,sun:0xb4caff,power:.8, exp:1.2, shade:.6,  contact:.44,fog:.4,gloss:.42},
   polar:    {sky:0xa2adc4,ground:0x8a8a90,hemi:.82,sun:0xbccdff,power:.7, exp:1.16,shade:.55, contact:.42,fog:.36,gloss:.4},
   rain:     {sky:0xd2d6da,ground:0x74767a,hemi:.75,sun:0xeceeef,power:1.0,exp:1.08,  shade:.38, contact:.64,fog:.3,gloss:.72},
-  rainnight:{sky:0x9dadd8,ground:0x84767e,hemi:1.12,sun:0xa9bdec,power:.6, exp:1.18,shade:.4,  contact:.5, fog:.32}
+  rainnight:{sky:0x9dadd8,ground:0x84767e,hemi:1.12,sun:0xa9bdec,power:.6, exp:1.18,shade:.4,  contact:.5, fog:.32,gloss:.45}
 };
 // Цвет: киношная кривая ACES гасит насыщенность, поэтому возвращаем её здесь же.
 // Это часть обычного шейдера материалов — отдельного прохода по экрану нет.

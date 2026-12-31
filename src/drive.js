@@ -8,6 +8,10 @@ const css = `
 #drive.on {display:block}
 #drive i {display:block;height:100%;width:100%;background:#43d68c;transform-origin:left;transition:transform .25s,background .25s}
 #game.driving #guard {display:none!important}
+#ovt {display:none;position:absolute;z-index:1;left:10px;top:calc(66px + env(safe-area-inset-top,0px));padding:6px 11px;border-radius:12px;background:#0b2036d0;color:#fff;font:800 17px/1.1 system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
+#game:has(#padL.on) #ovt {display:block} #game.wide #ovt {left:max(20px,env(safe-area-inset-left,0px));top:12px;font-size:19px}
+#ovt.up {animation:ovtUp .3s} @keyframes ovtUp {40% {transform:scale(1.22);background:#1c9c63}}
+#game:has(#padL.on) #ctlHint {display:none}
 #pause:not([hidden])~#drive,#pause:not([hidden])~.pad {display:none}
 .pad {position:absolute;bottom:calc(30px + env(safe-area-inset-bottom,0px));z-index:2;display:none;gap:10px;align-items:flex-end;touch-action:none;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .pad.on {display:flex} #padL {left:max(12px,env(safe-area-inset-left,0px))} #padR {right:max(12px,env(safe-area-inset-right,0px))}

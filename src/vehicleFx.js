@@ -1,3 +1,4 @@
+import { avenue } from './config.js';
 import { uploadInstances } from './perf.js';
 import { weatherState } from './weather.js';
 // Общие для всего потока диски, огни и пятна света. Локальный перед машины — +Z.
@@ -76,7 +77,7 @@ export function createVehicleFx(scene) {
     const fx=obj.userData.vehicle, z=obj.position.z;
     const fleet=obj.userData.fleet;
     if(fleet?.far) {
-      const detail=z>-(quality>=2?17:32);
+      const detail=z>-(quality>=2?17:avenue.wide?22:32);
       fleet.near.visible=detail;
       fleet.far.visible=!detail;
     }

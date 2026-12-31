@@ -264,7 +264,7 @@ player.setOutfit(outfitById(progress.outfit));   // образ из гардер
 const input = createInput(root, () => {});
 // вождение: gasK — доля обычной скорости (газ сам, удар сбрасывает), health — целость транспорта, %
 const drive = createDrive(root);
-let brakeOn = false, pedals = null, cruise = 0;            // педали машины; cruise — с какой скоростью ехали бы на полном газу (по ней едет поток)
+let walkK = 1, overtook = 0, brakeOn = false, pedals = null, cruise = 0;            // педали машины; cruise — с какой скоростью ехали бы на полном газу (по ней едет поток)
 let feltLane = null, feltAir = false, gasK = 1, health = 100, skidT = 0, scrapeT = 0, gasView = 0, skid = null;
 const delivery = createDelivery(scene);
 const inspector = createInspector(scene);
@@ -822,7 +822,7 @@ function advanceRace(ahead,onWalk){
 }
 function deliverySeconds(d){
   const travel=CFG.deliveryEvery/speedAt(d+CFG.deliveryEvery/2);
-  return Math.min(CFG.deliveryTime,Math.round((.8-.12*latePressure(d))*travel));
+  return Math.round(Math.min(CFG.deliveryTime,(.8-.12*latePressure(d))*travel)*(ride().road?CFG.jamOrder:1));
 }
 function updateDelivery(dt) {
   const d = player.st.distance, s = deliveryS(dv.k), ahead = s - d;
@@ -1244,6 +1244,11 @@ function gameOver() {
   $('oBestEarn').textContent = money(bestEarn);
   $('oBest').textContent = best.toLocaleString('ru-RU') + ' ' + t('м');
   $('oNew').hidden = !record;
+  $('oOver').hidden = !ride().road;
+  if(ride().road){
+    let top=0;try{top=Math.max(overtook,+localStorage.getItem('astanaScooter.bestPass')||0);localStorage.setItem('astanaScooter.bestPass',top);}catch{top=overtook;}
+    $('oOver').textContent=t('🚗 Обогнал {0} · рекорд {1}',overtook,top);
+  }
   // итоги для заданий и кошелька
   missionDone(progress.report('dist', dist, true));
   missionDone(progress.report('earn', dv.earned, true));
@@ -1432,7 +1437,7 @@ function resetRun() {
   guard = 1; updateGuard(); player.object.visible = true;
   player.st.energy = 0; energyFx.reset(); slowTime.reset();
   $('delivBox').classList.remove('has');
-  hud.deliv.textContent = 0;
+  hud.deliv.textContent = 0; overtook = 0; walkK = 1; $('ovt').textContent = '🚗 0';
 }
 $('again').addEventListener('click', restart);
 let lastResult = null;
@@ -1783,7 +1788,17 @@ function collisionFeedback(response,fatal=false){
 // Возвращает удар, если транспорт разбит окончательно
 function crash(hit,side){
   const R=ride(), st=player.st, light=hit.p.act && hit.p.y1<1.5 && hit.p.y0<=0, hole=hit.type==='hole'||hit.type==='hatch'||hit.type==='trench';
-  const closing=Math.max(0,speed+(hit.k?hit.k*speed:hit.v||0)), hard=.45+.55*Math.min(1,closing/26), dir=Math.sign(hit.x-st.x)||1;
+  const closing=Math.max(0,speed-(hit.vs??-(hit.k?hit.k*speed:hit.v||0))), hard=.45+.55*Math.min(1,closing/26), dir=Math.sign(hit.x-st.x)||1;
+  // в пробке: задел бок или ткнулся в бампер на малой скорости — царапина, а не авария
+  if(hit.crowd && hit.k<0 && (side || closing<5.5)){
+    health-=side?4:2+closing;
+    if(health<=0){health=0;return hit;}
+    ghostT=side?.3:.12;
+    if(side){gasK*=.9;player.shove(hit,2.4);hit.x+=dir*.12;}
+    else{gasK*=Math.min(1,Math.max(.12,(hit.vs||0)/Math.max(1,speed)));track.bump(hit,st.distance+R.front+.08);}
+    collisionFeedback({kind:'side',force:side?.55:.35+closing*.05,shake:.2,buzz:22});
+    return null;
+  }
   const harm=side?R.harm*.22 : hole?R.harm*.4 : light?(R.road?4:R.harm*.55) : R.harm*hard;
   health-=harm;
   if(health<=0){health=0;return hit;}
@@ -1884,7 +1899,10 @@ function step(real) {
       brakeOn=!!pedals?.brake;
       if(health<100)health=Math.min(100,health+dt*1.1);
     }
-    const along=railUntil?1:Math.cos(player.st.psi||0)*(1-.1*(player.st.slip||0));
+    // по тротуару машина ползёт: объехать всю пробку там не выйдет
+    const kerb=ride().road && (player.st.x>CFG.roadHalf+.1 || player.st.x<avenue.left-.1);
+    walkK+=((kerb?.5:1)-walkK)*(1-Math.exp(-dt*3));
+    const along=railUntil?1:walkK*Math.cos(player.st.psi||0)*(1-.1*(player.st.slip||0));
     speed = speedAt(player.st.distance) * ride().speed * gasK * along * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK) * (1 + Math.max(.2 * Math.min(1, dashT / .4) * (1 - scooterK), sprintBoost(speedAt(player.st.distance)) * sprintK * toCounter * (1 - .5 * scooterK)));   // на велосипеде и самокате рывок вдвое мягче: они и так быстрее
     cruise = pedals ? speedAt(player.st.distance) * ride().speed * 1.1 * dv.slow : 0;
     dashT = Math.max(0, dashT - dt);
@@ -2007,6 +2025,15 @@ function step(real) {
     }
   }
   shake = Math.max(shake, railway.update(dt, { d: player.st.distance, speed, state, busy: avenue.wide || events.busy() || !!railUntil || dv.phase !== 'idle' }));
+  if(state==='run'){
+    const n=ride().road?track.passed-overtook:0;
+    if(n>0){overtook+=n;timeLeft+=n*CFG.passTime;const e=$('ovt');e.textContent='🚗 '+overtook;e.classList.remove('up');void e.offsetWidth;e.classList.add('up');}
+    if(ride().road)for(const c of track.clogs){
+      const d=player.st.distance;
+      if(!c.told && d>c.from-75){c.told=true;if(d<c.to)warn(t('🚧 Затор! Ищи окно между машинами'));}
+      if(!c.done && d>c.to){c.done=true;timeLeft+=CFG.clogTime;audio.coin(8);showBonus(t('Пробка пройдена! +{0} с',CFG.clogTime));}
+    }
+  }
   track.cruise = state === 'run' ? cruise : 0;
   track.update(dt, player.st.distance, speed, state === 'run', dv.slow, player.st.x,perf.traffic,weather.blizzard);
 
