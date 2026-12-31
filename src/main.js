@@ -264,6 +264,7 @@ player.setOutfit(outfitById(progress.outfit));   // образ из гардер
 const input = createInput(root, () => {});
 // вождение: gasK — доля обычной скорости (газ сам, удар сбрасывает), health — целость транспорта, %
 const drive = createDrive(root);
+let brakeOn = false, pedals = null, cruise = 0;            // педали машины; cruise — с какой скоростью ехали бы на полном газу (по ней едет поток)
 let feltLane = null, feltAir = false, gasK = 1, health = 100, skidT = 0, scrapeT = 0, gasView = 0, skid = null;
 const delivery = createDelivery(scene);
 const inspector = createInspector(scene);
@@ -1839,6 +1840,8 @@ function step(real) {
   }
   const wheel=input.wheel();
   drive.show(state==='run');
+  pedals=state==='run' && ride().road && !railUntil ? drive.read(real,gasK<.35) : null;
+  if(pedals?.turn)wheel.keys=pedals.turn;
   if(!locked && !railUntil && player.st.stumbleT<=0){
     player.st.control={...wheel,canCross:()=>lrt.crossingClear(player.st.distance,player.st.distance+(speed+1)*.23) && world.medianClear(speed*.11)};
     if(wheel.start)feel('grab');
@@ -1872,12 +1875,18 @@ function step(real) {
       ? THREE.MathUtils.clamp((deliveryS(dv.k) - player.st.distance - 4) / 18, 0, 1) : 1;
     {
       const R=ride(), want=railUntil?1:1.1, rate=want<gasK?.4:R.pull;
-      player.st.night=weather.night;player.st.braking=gasK<.62;
-      gasK+=Math.sign(want-gasK)*Math.min(Math.abs(want-gasK),rate*dt);
+      player.st.night=weather.night;player.st.braking=pedals?pedals.brake:gasK<.62;
+      // у прилавка машина тормозит и трогается сама
+      if(!pedals || dv.phase==='hand' || dv.phase==='corner')gasK+=Math.sign(want-gasK)*Math.min(Math.abs(want-gasK),rate*dt);
+      else if(pedals.brake){if(gasK>.55 && !brakeOn)feel('slip');gasK=Math.max(0,gasK-dt*1.25);}
+      else if(pedals.gas)gasK+=Math.sign(want-gasK)*Math.min(Math.abs(want-gasK),rate*dt);
+      else gasK=Math.max(0,gasK-dt*.2);              // отпустил газ — катится и плавно встаёт
+      brakeOn=!!pedals?.brake;
       if(health<100)health=Math.min(100,health+dt*1.1);
     }
     const along=railUntil?1:Math.cos(player.st.psi||0)*(1-.1*(player.st.slip||0));
     speed = speedAt(player.st.distance) * ride().speed * gasK * along * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK) * (1 + Math.max(.2 * Math.min(1, dashT / .4) * (1 - scooterK), sprintBoost(speedAt(player.st.distance)) * sprintK * toCounter * (1 - .5 * scooterK)));   // на велосипеде и самокате рывок вдвое мягче: они и так быстрее
+    cruise = pedals ? speedAt(player.st.distance) * ride().speed * 1.1 * dv.slow : 0;
     dashT = Math.max(0, dashT - dt);
     if (player.st.scooter > 0) {
       player.st.scooter = Math.max(0, player.st.scooter - dt);
@@ -1998,6 +2007,7 @@ function step(real) {
     }
   }
   shake = Math.max(shake, railway.update(dt, { d: player.st.distance, speed, state, busy: avenue.wide || events.busy() || !!railUntil || dv.phase !== 'idle' }));
+  track.cruise = state === 'run' ? cruise : 0;
   track.update(dt, player.st.distance, speed, state === 'run', dv.slow, player.st.x,perf.traffic,weather.blizzard);
 
   if(state==='run'){

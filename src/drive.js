@@ -1,19 +1,61 @@
-// Целость транспорта: одна полоска внизу. Руля и педалей нет — ведём пальцем (input.js), газ сам.
+// Целость транспорта — полоска внизу. У машины кнопки: слева повороты, справа тормоз и газ. Самокат и скутер ведём пальцем (input.js).
 import * as THREE from 'three';
 import { ride } from './rides.js';
+import { t } from './i18n.js';
+import { feel } from './feel.js';
 const css = `
 #drive {position:absolute;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:1;pointer-events:none;display:none;width:min(34%,140px);height:9px;border-radius:9px;background:#0009;border:1px solid #ffffff80;overflow:hidden}
 #drive.on {display:block}
 #drive i {display:block;height:100%;width:100%;background:#43d68c;transform-origin:left;transition:transform .25s,background .25s}
 #game.driving #guard {display:none!important}
-#pause:not([hidden])~#drive {display:none}
+#pause:not([hidden])~#drive,#pause:not([hidden])~.pad {display:none}
+.pad {position:absolute;bottom:calc(30px + env(safe-area-inset-bottom,0px));z-index:2;display:none;gap:10px;align-items:flex-end;touch-action:none;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.pad.on {display:flex} #padL {left:max(12px,env(safe-area-inset-left,0px))} #padR {right:max(12px,env(safe-area-inset-right,0px))}
+.pad::before {content:'';position:absolute;inset:-26px -12px -30px}
+.pad>b {position:relative;display:grid;place-items:center;align-content:center;gap:3px;box-sizing:border-box;width:72px;height:76px;border-radius:20px;border:2px solid #ffffff66;background:#0b2036a8;color:#fff;font:800 11px/1 system-ui,sans-serif;letter-spacing:.3px;transition:transform .07s,background .07s;pointer-events:none}
+.pad svg {width:36px;height:36px;fill:none;stroke:currentColor;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+.pad>.gas {height:104px;background:#0f7a4cb8;border-color:#8dffc8a0} .pad>.brk {width:66px;background:#8c1f22b0;border-color:#ffb3a8a0}
+.pad>b.down {transform:translateY(4px) scale(.95);background:#ffc62ee6;color:#0b2036;border-color:#fff} .pad>.gas.down {background:#2fd98cf0} .pad>.brk.down {background:#ff5244f0;color:#fff}
+.pad>.gas.ask {animation:padAsk .8s infinite alternate} @keyframes padAsk {to {box-shadow:0 0 0 7px #43ffb066;transform:scale(1.05)}}
+#game.wide .pad {bottom:calc(14px + env(safe-area-inset-bottom,0px))} #game.wide .pad>b {width:84px;height:80px} #game.wide .pad>.gas {height:108px} #game.wide .pad>.brk {width:78px}
+#game.wide #padL {left:max(20px,env(safe-area-inset-left,0px))} #game.wide #padR {right:max(20px,env(safe-area-inset-right,0px))}
+@media (max-width:350px) {#game:not(.wide) .pad>b {width:60px} #game:not(.wide) .pad>.brk {width:56px}}
 `;
 export function createDrive(root) {
   const style = document.createElement('style'); style.textContent = css; document.head.appendChild(style);
   const box = document.createElement('div'); box.id = 'drive'; box.innerHTML = '<i></i>'; root.appendChild(box);
-  const bar = box.firstChild; let on = false, hp = -1;
+  const bar = box.firstChild; let on = false, hp = -1, pads = false, idle = 0;
+  // Площадка из двух кнопок: палец можно не отрывать, а перевести с одной на другую. Каждую держит свой палец.
+  const held = {}, keys = new Set();
+  function pad(id, items) {
+    const el = document.createElement('div'); el.id = id; el.className = 'pad';
+    el.innerHTML = items.map(([k, cls, svg, name]) => `<b class="${cls}" data-k="${k}"><svg viewBox="0 0 24 24">${svg}</svg>${name ? `<span>${t(name)}</span>` : ''}</b>`).join('');
+    root.appendChild(el);
+    const [a, b] = el.children; let finger = null;
+    const set = k => { for (const e of [a, b]) { const v = e.dataset.k === k; if (v && !held[e.dataset.k]) feel('grab'); held[e.dataset.k] = v; e.classList.toggle('down', v); } };
+    const at = e => { const p = a.getBoundingClientRect(), q = b.getBoundingClientRect(); return e.clientX < (p.right + q.left) / 2 ? a.dataset.k : b.dataset.k; };
+    el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (finger !== null || e.button) return; finger = e.pointerId; try { el.setPointerCapture(finger); } catch { /* */ } set(at(e)); });
+    el.addEventListener('pointermove', e => { if (e.pointerId === finger) set(at(e)); });
+    const up = e => { if (e.pointerId === finger) { finger = null; set(''); } };
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, up);
+    return { el, free() { finger = null; set(''); } };
+  }
+  const left = pad('padL', [['left', '', '<path d="M15 4 7 12l8 8"/>', ''], ['right', '', '<path d="m9 4 8 8-8 8"/>', '']]);
+  const right = pad('padR', [['brake', 'brk', '<circle cx="12" cy="12" r="8.500"/><path d="M8.500 12h7"/>', 'Тормоз'], ['gas', 'gas', '<path d="M12 20V5M5.500 11 12 4.500l6.500 6.500"/>', 'Газ']]);
+  const gasEl = right.el.lastChild, free = () => { left.free(); right.free(); keys.clear(); };
+  const KEYS = { ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Space: 'brake' };
+  addEventListener('keydown', e => { if (KEYS[e.code]) keys.add(KEYS[e.code]); });
+  addEventListener('keyup', e => { if (KEYS[e.code]) keys.delete(KEYS[e.code]); });
+  addEventListener('blur', free);
   return {
-    show(v) { if (v === on) return; on = v; box.classList.toggle('on', v); root.classList.toggle('driving', v); },
+    // что нажато; зовём каждый кадр езды на машине
+    read(dt, slow) {
+      const gas = !!held.gas || keys.has('gas'), brake = !!held.brake || keys.has('brake');
+      idle = gas || brake ? 0 : idle + dt; gasEl.classList.toggle('ask', !gas && (slow || idle > 2.5));
+      return { gas: gas && !brake, brake, turn: (held.right ? 1 : 0) - (held.left ? 1 : 0) };
+    },
+    hold(k, v) { held[k] = v; },
+    show(v) { const p = v && !!ride().road; if (p !== pads) { pads = p; left.el.classList.toggle('on', p); right.el.classList.toggle('on', p); free(); idle = 9; } if (v === on) return; on = v; box.classList.toggle('on', v); root.classList.toggle('driving', v); },
     draw(health) { const h = Math.max(0, Math.round(health)); if (h !== hp) { hp = h; bar.style.transform = `scaleX(${h / 100})`; bar.style.background = h > 55 ? '#43d68c' : h > 28 ? '#ffc22e' : '#ff4d40'; } },
   };
 }

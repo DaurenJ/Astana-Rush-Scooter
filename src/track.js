@@ -168,6 +168,7 @@ export function createTrack(scene) {
   let obstacles = [], coins = [], reserved = [];
   let guideLane=null;
   let nextFar=54,farOpen=-5;
+  let cruise = 0;                                          // скорость потока, когда у игрока есть педали
   let nextRow = 0, coinsTaken = 0, time = 0, lastPass = null, lastRowS = -1e9;
   let quiet = false, magnetT = 0, magnetY = 1;
   const busStops = [];                              // остановки, где стоит автобус — для звука дверей
@@ -1059,7 +1060,7 @@ export function createTrack(scene) {
       else farRows(d,speed);
     }
     if(avenue.wide && !quiet && !storm)wideBuses(d);
-    if(avenue.wide)streams(d,speed,dt,alive,quiet||storm);
+    if(avenue.wide)streams(d,cruise||speed,dt,alive,quiet||storm);
     if((avenue.yard) && !quiet && !storm && !ride().road)linePosts(d,px);
     // дорисовываем ряды до горизонта
     // обучение: дорога пустая, ряды начнутся за туманом, когда оно кончится
@@ -1131,7 +1132,10 @@ export function createTrack(scene) {
         // Перед остановкой автобус гасит скорость в пределах зарезервированного участка.
         const left=o.stopAt===undefined?Infinity:o.stopAt-o.s;
         const factor=left<6?Math.sqrt(Math.max(0.012,left/6)):1;
-        o.s -= o.k * speed * dt * factor;                 // привязка к скорости игрока
+        let go = -o.k * (cruise || speed) * dt * factor;
+        // попутная сзади не въезжает в притормозившего игрока: держит дистанцию
+        if (cruise && go > 0 && o.s < d && Math.abs(o.x - px) < o.p.w / 2 + 1.2) go = Math.min(go, Math.max(0, d - 4.2 - o.s - o.p.len) * 2.5 * dt);
+        o.s += go;                 // привязка к скорости игрока
         if (o.stopAt !== undefined && o.s >= o.stopAt) {   // подъехал к остановке — встал
           o.s = o.stopAt; o.k = 0; o.obj.userData.arriving = false; o.obj.userData.setStopped(true);
         }
@@ -1145,8 +1149,9 @@ export function createTrack(scene) {
         o.obj.rotation.y=Math.sign(r.to-r.from)*Math.PI/2*(1-THREE.MathUtils.smoothstep(u,.77,1));
       }
       if(o.jay)updateJay(o,o.s-d,dt);
-      if(o.taxiWeave)updateTaxi(o,o.s-d);
-      else if(o.merge)updateMerge(o,o.s-d,dt);
+      o.near=Math.min(o.near??Infinity,o.s-d);              // игрок отстал — манёвр не идёт вспять
+      if(o.taxiWeave)updateTaxi(o,o.near);
+      else if(o.merge)updateMerge(o,o.near,dt);
       if(o.bayAt!==undefined){
         // Задняя ось проходит начало отгона до полного смещения к бордюру.
         const u=THREE.MathUtils.clamp((o.s-o.bayAt+20)/18,0,1);
@@ -1198,7 +1203,7 @@ export function createTrack(scene) {
       if (o.type==='walker' && o.obj.userData.ped) {
         o.obj.visible=z>-64 && z<7;
         if(o.obj.visible){
-          const rate=Math.hypot(o.k*speed,o.offV||0);
+          const rate=Math.hypot(o.k*(cruise||speed),o.offV||0);
           o.strideTime=(o.strideTime||0)+dt*rate;
           const side=THREE.MathUtils.clamp((px-o.x)/2,-1,1)*Math.sign(o.v);
           o.obj.userData.ped.street(o.strideTime,1,side,-z);
@@ -1547,7 +1552,7 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { addGate, fling, takeFright, clearVehicles, stopsNear: (a, b) => stopsBetween(a, b).length > 0, busStops, clearAhead,  setToyCheck(fn){toyAt=fn;}, warmTraffic, stock:()=>[...Object.values(pools).flat(),...Object.values(powerPool).flat()], setRoofSource(fn){roofSource=fn;}, setDropSource(fn){dropAt=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
+  return { set cruise(v) { cruise = v; }, addGate, fling, takeFright, clearVehicles, stopsNear: (a, b) => stopsBetween(a, b).length > 0, busStops, clearAhead,  setToyCheck(fn){toyAt=fn;}, warmTraffic, stock:()=>[...Object.values(pools).flat(),...Object.values(powerPool).flat()], setRoofSource(fn){roofSource=fn;}, setDropSource(fn){dropAt=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }
 
 

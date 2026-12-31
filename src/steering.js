@@ -16,6 +16,10 @@ export function steer(st,dt,c){
   if(st.wind)st.aim=clamp((st.aim??before)+st.wind*dt);
   if(FEEL.road){
     // Машина: руль поворачивает нос, и только потом она едет вбок — по дуге, а не скольжением на соседнюю линию.
+    // чем медленнее едет, тем меньше уходит вбок; стоя на месте не сдвинется
+    const side=Math.min(FEEL.topSpeed,(c.speed||0)*.55);
+    st.keyT=keys?(st.keyT||0)+dt:0;             // короткое нажатие — чуть подвинуться, долгое — уйти в другую полосу
+    const press=Math.min(side,FEEL.keySpeed*(.42+.58*Math.min(1,st.keyT/.32)));
     if(keys)st.aim=before;
     else{
       if(c.stop)st.aim=clamp(before+v*.12);
@@ -27,8 +31,8 @@ export function steer(st,dt,c){
     x=before;
     let want=0;
     for(let n=Math.max(1,Math.ceil(dt/.006)),h=dt/n,i=0;i<n;i++){
-      want=keys ? keys*FEEL.keySpeed : Math.max(-FEEL.topSpeed,Math.min(FEEL.topSpeed,(st.aim-x)*FEEL.follow));
-      v+=(want-v)*(1-Math.exp(-h*FEEL.turn));x+=v*h;
+      want=keys ? keys*press : Math.max(-side,Math.min(side,(st.aim-x)*FEEL.follow));
+      v+=(want-v)*(1-Math.exp(-h*(keys?11:FEEL.turn)));x+=v*h;
     }
     if(keys)st.aim=clamp(x+v*.1);
     lead=want-v;                                 // нос смотрит чуть дальше, чем машина уже едет
@@ -73,8 +77,8 @@ export function steer(st,dt,c){
   // Нос смотрит туда, куда едем. Резкий рывок на скорости срывает корму: нос заносит дальше и он дольше возвращается.
   const soft=rate=>1-Math.exp(-dt*rate), gap=st.aim-x, hot=pace>11 && (Math.abs(gap)>3.3) ? 1 : 0;
   st.slip=(st.slip||0)+(hot-(st.slip||0))*soft(hot?13:3.6);
-  st.psi=(st.psi||0)+(Math.max(-.52,Math.min(.52,Math.atan2(v+lead*.45,Math.max(13,pace))*(.8+.45*st.slip)))-(st.psi||0))*soft((FEEL.road?17:13)-5*st.slip);
-  st.wheel=(st.wheel||0)+(Math.max(-1,Math.min(1,gap*.7+v*.05-st.slip*Math.sign(v)*.5))-(st.wheel||0))*soft(18);
+  st.psi=(st.psi||0)+(Math.max(-.52,Math.min(.52,Math.atan2(v+lead*.45,Math.max(FEEL.road?5:13,FEEL.road?c.speed||0:pace))*(.8+.45*st.slip)))-(st.psi||0))*soft((FEEL.road?17:13)-5*st.slip);
+  st.wheel=(st.wheel||0)+(Math.max(-1,Math.min(1,gap*.7+v*.05+(FEEL.road?keys*.45:0)-st.slip*Math.sign(v)*.5))-(st.wheel||0))*soft(18);
   let nearest=avenue.leftWalk;
   for(let l=nearest+1;l<=2;l++){
     if(x<(laneX(l-1,st.distance)+laneX(l,st.distance))*.5)break;
