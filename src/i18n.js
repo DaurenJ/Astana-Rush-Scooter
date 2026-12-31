@@ -299,7 +299,7 @@ const EN = {
   'снегоуборщик': 'You hit: snow plow',
   'уборочная машина': 'You hit: street sweeper',
   'ограждение': 'You hit: barrier',
-  'Повернуть экран': 'Rotate screen', 'Поверни телефон боком (автоповорот должен быть включён)': 'Turn your phone sideways (auto-rotate must be on)', 'Поверни телефон прямо': 'Turn your phone upright',
+  'Горизонтально': 'Landscape', 'Вертикально': 'Portrait', 'Повернуть экран': 'Rotate screen', 'Поверни телефон боком (автоповорот должен быть включён)': 'Turn your phone sideways (auto-rotate must be on)', 'Поверни телефон прямо': 'Turn your phone upright',
   'Самокат': 'Kick scooter', 'Скутер': 'Moped', 'Машина': 'Car',
   'В правый ряд': 'Right lane', 'Мимо! В следующий раз встань в правый ряд': 'Missed! Next time take the right lane',
   'конусы': 'You hit: cones',
