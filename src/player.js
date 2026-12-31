@@ -328,6 +328,7 @@ export function createPlayer(scene) {
     if(st.cycling && st.scooter<=0)selectRide(false);
     if(inCar() && car?.userData.spare && !st.cycling)selectRide(false);
     ride.visible = inCar() ? true : !st.dead && !st.celebrate;
+    if(hero)hero.model.visible=!inCar();          // сама модель, а не держатель: его включают в нескольких местах, и голова торчала из крыши
     if (st.dead) { if(!inCar())straighten(); motion.steer=0; m.root.rotation.z=0; // падаем на землю, если врезались в воздухе
       if (st.y > st.ground) { st.vy -= g * dt; st.y = Math.max(st.ground, st.y + st.vy * dt); }
       m.root.position.set(st.x, st.y, 0);
@@ -453,7 +454,7 @@ export function createPlayer(scene) {
     const laneVel=motion.steer;
     m.root.rotation.z=ride.visible && st.railX==null ? 0 : -laneVel*(hero ? .074 : .18);   // на колёсах наклоняется сама рама
     m.root.rotation.y=hero || inCar() ? 0 : -laneVel*.15;
-    if(hero)hero.holder.visible=!inCar(); else m.body.visible=!inCar();
+    if(hero){hero.holder.visible=!inCar();hero.model.visible=!inCar();}else m.body.visible=!inCar();
     if(hero) return;
     let p=runPose(ride.visible?0:st.phase);
     const jk=st.air ? THREE.MathUtils.clamp(.5-st.vy/(2*motion.launch),0,1) : 1;
@@ -1224,13 +1225,13 @@ export function createPlayer(scene) {
       stumbleT:0,giveT:0,edgeTime:0,gliding:false,airJump:false,scooter:0,prevLane:st.lane,fromX:st.x,laneT:1});
     m.root.rotation.set(0,0,0);
     m.body.rotation.set(0,0,0);
-    if(hero){hero.holder.rotation.set(0,0,0);hero.holder.position.set(0,0,0);hero.holder.visible=true;}
+    if(hero){hero.holder.rotation.set(0,0,0);hero.holder.position.set(0,0,0);hero.holder.visible=!inCar();}
   }
   function reset() {
     contact=null;
     restoreArms();clearGesture();
     blinkLeft=0;
-    if(hero)hero.holder.visible=true;
+    if(hero){hero.holder.visible=!inCar();hero.model.visible=!inCar();}
     takeaway?.removeFromParent();
     takeaway=null;
     Object.assign(st, { railX:null, lane: 0, x: 0, fromX: 0, laneT: 1, y: 0, vy: 0, air: false, edgeTime: 0, dropping: false,

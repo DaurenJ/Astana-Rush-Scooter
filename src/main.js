@@ -1903,7 +1903,7 @@ function step(real) {
       ? THREE.MathUtils.clamp((deliveryS(dv.k) - player.st.distance - 4) / 18, 0, 1) : 1;
     {
       const R=ride(), want=railUntil?1:1.1, rate=want<gasK?.4:R.pull;
-      player.st.night=weather.night;player.st.braking=pedals?gasK>pedals.target+.03:gasK<.62;
+      player.st.night=weather.night;player.st.braking=pedals?pedals.brake||gasK>pedals.target+.03:gasK<.62;
       // у прилавка машина тормозит и трогается сама
       if(!pedals || dv.phase==='hand' || dv.phase==='corner')gasK+=Math.sign(want-gasK)*Math.min(Math.abs(want-gasK),rate*dt);
       else{const gap=pedals.target-gasK;gasK+=Math.sign(gap)*Math.min(Math.abs(gap),(gap>0?R.pull:1.25)*dt);}

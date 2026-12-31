@@ -20,6 +20,12 @@ const css = `
 .pad svg {width:50px;height:50px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 .pad.down>b {transform:translateY(4px) scale(.95);background:#ffc62ee6;color:#0b2036;border-color:#fff}
 #game.wide #padL {left:max(20px,env(safe-area-inset-left,0px))} #game.wide #padR {right:max(20px,env(safe-area-inset-right,0px))}
+#padB {left:50%;margin-left:-44px} #padB::before {inset:-16px -12px -24px}
+#padB>b {width:88px;height:74px;border-radius:22px;background:#b3262ab8;border-color:#ffb9b0a8;font:900 13px/1 system-ui,sans-serif;letter-spacing:.4px;align-content:center;gap:5px}
+#padB>b::before {content:'';width:34px;height:20px;border-radius:5px;background:repeating-linear-gradient(90deg,#fff 0 4px,transparent 4px 8px);opacity:.92}
+#padB.down>b {background:#ff4a3df0;color:#fff;border-color:#fff}
+#game.wide #padB {margin-left:-66px} #game.wide #padB>b {width:132px;height:50px;border-radius:18px;grid-auto-flow:column;justify-content:center;gap:9px;background:#b3262a8c} #game.wide #padB.down>b {background:#ff4a3dd8}
+@media (max-width:350px) {#game:not(.wide) #padL>b,#game:not(.wide) #padR>b {width:84px} #game:not(.wide) #padB {margin-left:-38px} #game:not(.wide) #padB>b {width:76px}}
 #gear {position:absolute;z-index:1;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(150px + env(safe-area-inset-bottom,0px));display:none;width:62px;padding:7px 6px 6px;border-radius:14px;background:#0b2036b8;color:#fff;text-align:center;font:900 21px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
 #gear.on {display:block} #gear small {display:block;font-size:10px;font-weight:700;opacity:.8;margin-top:2px}
 #gear div {display:flex;flex-direction:column-reverse;gap:3px;margin-bottom:6px} #gear div i {height:9px;border-radius:4px;background:#ffffff2e;transition:background .12s}
@@ -85,9 +91,19 @@ export function createDrive(root) {
     return { el, free() { finger = null; set(false); } };
   }
   const left = pad('padL', 'left', 'M15.500 4 7.500 12l8 8'), right = pad('padR', 'right', 'm8.500 4 8 8-8 8');
-  const free = () => { left.free(); right.free(); drop(); };
+  // тормоз посередине: держишь — тормозит до остановки, отпустил — сама возвращается к выбранной скорости
+  const brake = (() => {
+    const el = document.createElement('div'); el.id = 'padB'; el.className = 'pad'; el.innerHTML = '<b></b>'; root.appendChild(el);
+    let finger = null; const set = v => { if (v && !held.brake) feel('slip'); held.brake = v; el.classList.toggle('down', v); };
+    el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (finger !== null || e.button) return; finger = e.pointerId; try { el.setPointerCapture(finger); } catch { /* */ } set(true); });
+    const up = e => { if (e.pointerId === finger) { finger = null; set(false); } };
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, up);
+    return { el, set, free() { finger = null; set(false); } };
+  })();
+  const free = () => { left.free(); right.free(); brake.free(); drop(); };
   const KEYS = { ArrowUp: 1, KeyW: 1, ArrowDown: -1, KeyS: -1 };
-  addEventListener('keydown', e => { if (!pads || e.target.closest?.('input,textarea')) return; if (KEYS[e.code]) shift(KEYS[e.code]); else if (e.code === 'Space') shift(-TOP); });
+  addEventListener('keydown', e => { if (!pads || e.target.closest?.('input,textarea')) return; if (KEYS[e.code]) shift(KEYS[e.code]); else if (e.code === 'Space') brake.set(true); });
+  addEventListener('keyup', e => { if (e.code === 'Space') brake.set(false); });
   addEventListener('blur', free);
   return {
     // что выбрано; зовём каждый кадр езды на машине. target — доля полного хода
@@ -97,7 +113,7 @@ export function createDrive(root) {
       still = gear ? 0 : still + dt; const v = Math.round(speed * 3.6);
       if (v !== shown) { shown = v; digits.textContent = v; }
       tipT += dt; tip.classList.toggle('on', swipes < 3 && tipT < 12 || still > 3);
-      return { target: Math.min(cap, STEP[gear] * 1.1), turn: (held.right ? 1 : 0) - (held.left ? 1 : 0) };
+      return { brake: !!held.brake, target: held.brake ? 0 : Math.min(cap, STEP[gear] * 1.1), turn: (held.right ? 1 : 0) - (held.left ? 1 : 0) };
     },
     hold(k, v) { held[k] = v; },
     get gear() { return gear; }, set gear(v) { shift(v - gear, false); },
@@ -105,7 +121,7 @@ export function createDrive(root) {
     match(k) { cap = Math.min(cap, Math.max(0, k)); },
     near(text) { nearBox.textContent = text; nearBox.classList.remove('go'); void nearBox.offsetWidth; nearBox.classList.add('go'); },
     reset() { gear = 0; shift(2, false); still = 0; cap = 9; tipT = 0; },
-    show(v) { const p = v && !!ride().road; if (p !== pads) { pads = p; left.el.classList.toggle('on', p); right.el.classList.toggle('on', p); meter.classList.toggle('on', p); if (!p) tip.classList.remove('on'); else { tip.innerHTML = '<b>⇈</b>' + t('двойное нажатие — быстрее') + '<br><b>↓</b>' + t('свайп вниз — медленнее'); meter.lastChild.textContent = t('км/ч'); } free(); } if (v === on) return; on = v; box.classList.toggle('on', v); root.classList.toggle('driving', v); },
+    show(v) { const p = v && !!ride().road; if (p !== pads) { pads = p; left.el.classList.toggle('on', p); right.el.classList.toggle('on', p); brake.el.classList.toggle('on', p); brake.el.firstChild.textContent = t('ТОРМОЗ'); meter.classList.toggle('on', p); if (!p) tip.classList.remove('on'); else { tip.innerHTML = '<b>⇈</b>' + t('двойное нажатие — быстрее') + '<br><b>↓</b>' + t('свайп вниз — медленнее'); meter.lastChild.textContent = t('км/ч'); } free(); } if (v === on) return; on = v; box.classList.toggle('on', v); root.classList.toggle('driving', v); },
     draw(health) { const h = Math.max(0, Math.round(health)); if (h !== hp) { hp = h; bar.style.transform = `scaleX(${h / 100})`; bar.style.background = h > 55 ? '#43d68c' : h > 28 ? '#ffc22e' : '#ff4d40'; } },
   };
 }
