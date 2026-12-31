@@ -694,6 +694,7 @@ const thrill={left:0,chain:0,slowT:0,node:null,
     this.chain=this.left>0?Math.min(5,this.chain+1):1;this.left=7;
     const sum=base*this.chain;
     finds+=sum;updateEarn(true);audio.coin(3+this.chain*2);
+    if(!CFG.popups)return;                             // деньги начислены, надпись не нужна
     if(!this.node){this.node=document.createElement('div');this.node.id='thrill';this.node.setAttribute('aria-hidden','true');$('game').append(this.node);}
     this.node.textContent=label+' +'+money(sum)+(this.chain>1?' ×'+this.chain:'');
     replay(this.node,'pop');
@@ -721,7 +722,7 @@ function updateThrill(dt){
     if(o.danger && gap>.05 && front<.4 && !st.air && st.stumbleT<=0){
       o.nearPaid=true;
       st.nearT=.42;st.nearSide=Math.sign(st.x-o.x)||1;
-      if(!corner.reduced.matches)thrill.slowT=.2;
+      if(CFG.popups && !corner.reduced.matches)thrill.slowT=.2;      // без остановки времени: сбивала управление
       if(!ride().road)audio.whoosh?.();                 // у машины свист рядом с ударом резал слух
       thrill.pay(t('Чуть не задел!'),500);
       break;
