@@ -1,5 +1,6 @@
 // Экраны меню: магазин прокачки и ежедневные задания. Простые HTML-панели поверх игры.
 import { progress, UPGRADES } from './progress.js';
+import { CFG } from './config.js';
 import { t, th } from './i18n.js';
 import { OUTFITS, swatch } from './outfits.js';
 
@@ -143,6 +144,7 @@ export function createShop(root, { onUpgrade, onWear } = {}) {
     if(tab==='profile'){renderCareer(list);return;}
     if (tab === 'wear') { renderWardrobe(list); return; }
     for (const [id, u] of Object.entries(UPGRADES)) {
+      if (id === 'cashback' && !CFG.coins) continue;
       const lv = progress.level(id), p = progress.nextPrice(id);
       const row = el(`<div class="up"><div class="ic">${u.icon}</div><b>${t(u.name)}</b><button type="button"></button><div><small>${u.text(u.value(lv))}${p !== null ? ' → ' + u.value(lv + 1) + ' ' + t(u.unit) : ''}</small><div class="lv">${Array.from({ length: u.max }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div></div></div>`);
       const b = row.querySelector('button');

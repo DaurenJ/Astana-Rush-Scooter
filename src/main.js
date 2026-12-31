@@ -1200,7 +1200,7 @@ function causeText() {
 }
 // Ближайшая покупка: сколько осталось. Нажатие открывает магазин.
 function showNextBuy() {
-  const list = Object.entries(UPGRADES).map(([id, u]) => ({ name: u.name, icon: u.icon, cost: progress.nextPrice(id) })).filter(x => x.cost !== null)
+  const list = Object.entries(UPGRADES).filter(([id]) => CFG.coins || id !== 'cashback').map(([id, u]) => ({ name: u.name, icon: u.icon, cost: progress.nextPrice(id) })).filter(x => x.cost !== null)
     .concat(OUTFITS.filter(o => o.price && !progress.owns(o.id)).map(o => ({ name: o.name, icon: '👕', cost: o.price }))).sort((a, b) => a.cost - b.cost);
   const x = list[0], box = $('oNext');
   box.hidden = !x; if (!x) return;
@@ -1236,7 +1236,7 @@ function gameOver() {
   if (record) { best = dist; try { localStorage.setItem(BEST_KEY, String(best)); } catch { /* */ } player.celebrate(); audio.record(); }
   for(const stop of stopCounts)stop();
   stopCounts=[countUp($('oDist'),dist,v=>v.toLocaleString('ru-RU')+' '+t('м'))];
-  $('oCoins').textContent = money(track.coins * COIN_VALUE);
+  $('oCoins').textContent = money(track.coins * COIN_VALUE); $('oCoins').parentNode.style.display = CFG.coins ? '' : 'none';
   const earnRecord = dv.earned > bestEarn;
   if (earnRecord) { bestEarn = dv.earned; try { localStorage.setItem(EARN_KEY, String(bestEarn)); } catch { /* */ } }
   $('oEarn').textContent = (earnRecord && dv.earned > 0 ? '🏆 ' : '') + money(dv.earned);
@@ -1912,7 +1912,7 @@ function step(real) {
     }
     if (guard < 1) { guard = Math.min(1, guard + dt / guardRecoveryTime(GUARD_TIME,player.st.distance)); updateGuard(); }
     if (tut.active) { if (tut.update(dt, player.st)) audio.coin(10); }
-    else if(!calmRun && dv.phase!=='hand' && dv.phase!=='corner') timeLeft -= clockDt;
+    else if(!calmRun && dv.phase!=='hand' && dv.phase!=='corner') timeLeft -= clockDt - (CFG.coins ? 0 : speed * dt * CFG.roadTime);
     lessonStep();
     if (timeLeft <= 0) { timeLeft = 0; state = 'dead'; endReason = 'time'; deadT = 0; player.st.tired = true; audio.timeUp(); }
     // мало времени — тикает каждую секунду

@@ -3,6 +3,7 @@
 const KEY = 'astanaScooter.progress';
 import { weekId } from './leaderboard.js';
 import { t } from './i18n.js';
+import { CFG } from './config.js';
 const fmt = (n) => Math.round(n).toLocaleString('ru-RU').replace(/,/g, ' ') + ' ₸';
 
 // ---------- прокачка ----------
@@ -30,11 +31,13 @@ const POOL = [
   { id: 'roof', run: false, goal: [8, 15, 25], text: (n) => t('Запрыгни на крышу машины или автобуса {0} раз', n), reward: 8000 },
   { id: 'baursak', run: false, goal: [2, 4], text: (n) => t('Съешь {0} тарелки бауырсаков', n), reward: 5000 },
 ];
+// без монет на дороге задания про монеты и «Кэшбэк» не выдаём
+const playable = (m) => CFG.coins || !['coins', 'cashback'].includes(m.id);
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 // задания дня одинаковы весь день: случайность от даты
 function seeded(seed) { let s = 0; for (const c of seed) s = (s * 31 + c.charCodeAt(0)) >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 function dayMissions(day) {
-  const r = seeded(day), pool = [...POOL], out = [];
+  const r = seeded(day), pool = POOL.filter(playable), out = [];
   while (out.length < 3) {
     const m = pool.splice(Math.floor(r() * pool.length), 1)[0];
     out.push({ id: m.id, goal: m.goal[Math.floor(r() * m.goal.length)], have: 0, done: false });
@@ -51,6 +54,8 @@ for (const m of S.missions || []) if (m.id === 'magnet') m.id = 'cashback';
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* */ } };
 function checkDay() { if (S.day !== today()) { S.day = today(); S.missions = dayMissions(S.day); save(); } }
 checkDay();
+// уже выданное задание, которое теперь не выполнить, меняем на другое
+for (const m of S.missions) if (!m.done && !playable(m)) { const n = POOL.find((p) => playable(p) && !S.missions.some((q) => q.id === p.id)); Object.assign(m, { id: n.id, goal: n.goal[0], have: 0 }); save(); }
 
 // Старый заработок уже учтён в уровне. Не выдаём за него награду второй раз.
 const count = n => Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;

@@ -377,6 +377,7 @@ export function createTrack(scene) {
     addCoinRaw(lane, s, y);
   }
   function addCoinRaw(lane, s, y) {
+    if (!CFG.coins) return;
     const obj = coinPool.pop() || new THREE.Object3D();   // монета — только матрица для инстанс-меша
     obj.scale.setScalar(1);
     coins.push({ lane, x: laneX(lane,s), s, y: y + (lane === 2 || lane === avenue.leftWalk || (avenue.classic && (lane===-2 || lane===-3)) ? CFG.curbHeight : 0), obj, taken: 0 });
@@ -421,7 +422,7 @@ export function createTrack(scene) {
         powers.push({ type, lane, x: laneX(lane,s-6), s: s - 6, obj, taken: false });
       }
       nextEnergy = s + rnd(700, 1150);
-    } else if (s >= nextCash && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
+    } else if (CFG.coins && s >= nextCash && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
       // карточка «Кэшбэк» — в свободной полосе проезжей части
       const free = [open - 1, 0, -1, 1].filter((l) => !isReserved(l, s - 6));
       if (free.length) {
@@ -830,10 +831,10 @@ export function createTrack(scene) {
     for(let u=52;u<=end-s-32;u+=4){                 // перед поворотом монет нет: пора спрыгивать
       if(u===68)continue;
       addCoinRaw(lane,s+u,8.82);
-      coins[coins.length-1].x=center+1.7;
+      if(coins.length)coins[coins.length-1].x=center+1.7;
       if(u<78){
         addCoinRaw(lane,s+u,8.82);
-        coins[coins.length-1].x=center-1.7;
+        if(coins.length)coins[coins.length-1].x=center-1.7;
       }
     }
     return true;

@@ -43,7 +43,7 @@ export function drawResult({ dist, earned, deliv, coins, record }) {
   c.fillStyle = '#10233d'; c.font = font(900, 120); c.fillText(dist.toLocaleString('ru-RU').replace(/\s/g, ' ') + ' ' + t('м'), W / 2, 965);
   c.fillStyle = '#0d7a4a'; c.font = font(900, 64); c.fillText(earned, W / 2, 1050);
   c.fillStyle = '#4a5d75'; c.font = font(700, 40);
-  c.fillText(t('Доставки') + ': ' + deliv + '   ·   ' + t('Монеты') + ': ' + coins, W / 2, 1130);
+  c.fillText(t('Доставки') + ': ' + deliv + (coins ? '   ·   ' + t('Монеты') + ': ' + coins : ''), W / 2, 1130);
   // призыв
   c.fillStyle = '#fff'; c.font = font(800, 50); c.fillText(t('Сможешь больше?'), W / 2, 1250);
   c.fillStyle = '#ffe27a'; c.font = font(700, 38); c.fillText('daurenj.github.io/Astana-Rush', W / 2, 1310);
