@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { CFG, laneX, avenue } from './config.js';
 import { makeScooter, makeCityBike, makeMoped, makeCar } from './props.js';
 import { makeFleetCar } from './fleet.js';
+import { kitCar } from './carkit.js';
 import { roll as rollCar } from './vehicleFx.js';
 import { ride as pick, rideId, limits } from './rides.js';
 import { dressCourier, courierPack as makeBag, BAGS, setCourierBrand } from './courier.js';
@@ -193,10 +194,13 @@ export function createPlayer(scene) {
     car=new THREE.Group();
     const inner=body || makeCar();
     if(inner.userData.fleet?.far)inner.userData.fleet.far.visible=false;
-    const flip=new THREE.Group();flip.rotation.y=Math.PI;flip.add(inner);car.add(flip);
+    const flip=new THREE.Group();flip.rotation.y=Math.PI;
+    let kit=null;
+    if(body)try{const f=body.userData.fleet;kit=kitCar(body,f.near.children.find(o=>!f.wheels.includes(o)),f.wheels);}catch(e){console.warn('carkit',e);}
+    flip.add(inner);if(kit)flip.add(kit.group);car.add(flip);
     car.userData.spare=!body;
     const turnWheels=(inner.userData.fleet?.wheels||[]).filter(w=>w.position.z>0);for(const w of turnWheels)w.rotation.order='YXZ';
-    car.userData.roll=meters=>{if(inner.userData.vehicle)rollCar(inner,meters);for(const w of turnWheels)w.rotation.y=-(st.wheel||0)*.5;};
+    car.userData.roll=(meters,dt=0)=>{if(inner.userData.vehicle)rollCar(inner,meters);if(kit){kit.group.position.y=inner.position.y;kit.group.rotation.x=inner.rotation.x;kit.update(dt,st.night,st.braking,st.wheel||0);}for(const w of turnWheels)w.rotation.y=-(st.wheel||0)*.5;};
     rideFrame.add(car);
   }
   const inCar=()=>pick().road===true;

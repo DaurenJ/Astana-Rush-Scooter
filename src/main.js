@@ -1872,6 +1872,7 @@ function step(real) {
       ? THREE.MathUtils.clamp((deliveryS(dv.k) - player.st.distance - 4) / 18, 0, 1) : 1;
     {
       const R=ride(), want=railUntil?1:1.1, rate=want<gasK?.4:R.pull;
+      player.st.night=weather.night;player.st.braking=gasK<.62;
       gasK+=Math.sign(want-gasK)*Math.min(Math.abs(want-gasK),rate*dt);
       if(health<100)health=Math.min(100,health+dt*1.1);
     }
