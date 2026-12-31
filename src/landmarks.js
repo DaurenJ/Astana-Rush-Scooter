@@ -1154,7 +1154,7 @@ function guestGround(x) {
 const guests = createGuests({ M, canvasTex, mesh, GOLD, seasonal });
 const { atlant, nationalMuseum, shabyt, kmgArch, hotelKazakhstan, concertHall, tselinny, cathedral, enu } = createBuildings({ M, canvasTex, mesh, seasonal });
 const { astanaOpera, barysArena, astanaArena, nurlyZhol, ministries, grandMosque, emeraldTowers, oldStation, embankment } = createAstana2({ M, canvasTex, mesh, seasonal });
-const QUIZ = [
+const OTHER_CITIES = [
   { make: kokTobe, x: 28, along: true, city: 'almaty' },
   { make: zherAna, x: 25, along: true, city: 'shymkent' },
   { make: guests.turkistan, x: 35, along: true, city: 'turkistan' },
@@ -1181,6 +1181,8 @@ const QUIZ = [
   { make: guests.medeu, x: 34, along: true, city: 'almaty' },
   { make: hotelKazakhstan, x: 31, along: true, city: 'almaty' },
 ];
+// Пока в игре только Астана. Вернуть места других городов: QUIZ = OTHER_CITIES.
+const QUIZ = [];
 // Маршруты по карте города. Здания идут в том порядке и примерно с той стороны, как в Астане:
 //  bulvar — бульвар Нұржол, с запада на восток: слева север, справа юг;
 //  square — за Есилем площадь Независимости;
@@ -1355,7 +1357,7 @@ export function createLandmarks(scene) {
   }
   // одна загадка на район, как можно раньше: рядом нет других зданий, ТРЦ с доставкой и реки
   function planQuiz(from, bridgeS) {
-    if (rookie.level(from + 300) < 2) return;             // новичку пока без загадок
+    if (!QUIZ.length || rookie.level(from + 300) < 2) return;             // новичку пока без загадок
     for (let gate = from + 240; gate + QUIZ_AHEAD < bridgeS - 190; gate += 10) {
       const s = gate + QUIZ_AHEAD;
       if (plan.some((it) => !it.river && (it.make === megaSilkWay || it.make === keruen || it.make === atlant
