@@ -644,11 +644,12 @@ function replay(node,cls){
 }
 const notices=createNotices(hud.bonus,replay);
 // обычное сообщение ждёт очереди; warn — показать сразу: от него зависит, что делать прямо сейчас
-function showBonus(text, bad = false, key = '') { text=noTime(text); if(text)notices.push(text,{bad,key}); }
+// keep — важное (доставка заказа), показываем всегда; похвалы и мелкие награды на ходу молчат
+function showBonus(text, bad = false, key = '', keep = false) { if(!CFG.popups && !bad && !keep && state==='run' && /\+\s?\d/.test(text))return; text=noTime(text); if(text)notices.push(text,{bad,key}); }
 // часов нет — «+5 с» в сообщениях ни к чему
 const noTime = text => CFG.timer ? text : text.replace(/\s*·?\s*[+−]\s?\d+\s(?:с|s)(?!\p{L})/gu,'').replace(/^\s*·\s*/,'').trim();
 // мелкая прибыль: сумма и так видна наверху, поэтому говорим о ней только первые два раза
-function showSmall(text) { notices.push(noTime(text),{once:true}); }
+function showSmall(text) { if(!CFG.popups && state==='run')return; notices.push(noTime(text),{once:true}); }
 // Подсказка-обучение: каждую показываем не больше max раз за всё время, потом игрок уже знает.
 let tipCount={};
 try { tipCount=JSON.parse(localStorage.getItem('astanaScooter.tips'))||{}; } catch { /* */ }
@@ -892,7 +893,7 @@ function updateDelivery(dt) {
       dv.earned += pay + tip + sarqyt;
       if (cashT > 0) { const back = round50(pay * CASH_ORDER); dv.earned += back; cashSum += back; }
       const badge=sarqyt?t('Сарқыт')+' · ':dv.tier==='vip'?'VIP · ':dv.tier==='express'?'⏱ ✓ · ':'';
-      showBonus(dv.item.icon+' '+badge+t(locker?'+{0} · Посылка в постамате! +{1} с':'+{0} · Жеткізілді! +{1} с', money(pay + tip + sarqyt), seconds));
+      showBonus(dv.item.icon+' '+badge+t(locker?'+{0} · Посылка в постамате! +{1} с':'+{0} · Жеткізілді! +{1} с', money(pay + tip + sarqyt), seconds), false, '', true);
       health=Math.min(100,health+30);                    // после заказа подлатали
       missionDone(progress.report('deliv', dv.count, true));
       missionDone(progress.report('earn', dv.earned, true));
@@ -2042,7 +2043,7 @@ function step(real) {
     if(ride().road && track.close>nearSeen){
       nearSeen=track.close;nearRow=Math.min(9,nearRow+1);nearT=4;
       const sum=100*nearRow;dv.earned+=sum;updateEarn(true);audio.whoosh();feel('pass');
-      drive.near(t('Впритык')+(nearRow>1?' ×'+nearRow:'')+' +'+money(sum));
+      if(CFG.popups)drive.near(t('Впритык')+(nearRow>1?' ×'+nearRow:'')+' +'+money(sum));
     }
     if(ride().road)for(const c of track.clogs){
       const d=player.st.distance;
