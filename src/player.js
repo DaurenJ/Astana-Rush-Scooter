@@ -188,7 +188,7 @@ export function createPlayer(scene) {
   let car=null;
   function readyCar(){
     if(car && !car.userData.spare)return;
-    const body=makeFleetCar('camry');
+    const body=makeFleetCar('camry',true);
     if(car && !body)return;
     if(car)car.removeFromParent();
     car=new THREE.Group();

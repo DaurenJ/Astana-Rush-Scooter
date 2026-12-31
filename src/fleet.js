@@ -168,12 +168,12 @@ function recolor(geo,key,tint) {
   return result;
 }
 
-export function makeFleetCar(key) {
+export function makeFleetCar(key,plain=false) {
   const asset=models.get(key);
   if(!asset) return null;
   const [len,roof,deck,hood,headY,tailY]=sizes[key];
   const palette=colors[key];
-  const tint=palette && Math.random()<0.48 ? palette[1+Math.floor(Math.random()*(palette.length-1))] : 0;
+  const tint=palette && !plain && Math.random()<0.48 ? palette[1+Math.floor(Math.random()*(palette.length-1))] : 0;
   const root=new THREE.Group(), near=asset.scene.clone();
   const body=near.getObjectByName(asset.bodyName);
   body.geometry=recolor(body.geometry,key,tint);
