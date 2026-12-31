@@ -555,6 +555,7 @@ export function createTrack(scene) {
       let kind=avenue.yard ? pick({bench:1,walker:2,planter:1,bins:1,hatch:1}) : pick(WALK_OBST);
       // Оставляем обход к дороге у прохожих и высоких препятствий.
       if(blocked && (kind==='walker'||kind==='meshbox'||kind==='scaffold'))kind='hatch';
+      if(kind==='hatch' && !CFG.cones)kind='bench';
       if(kind==='walker')strolling(lane,s,d,pace);
       else addObstacle(kind,lane,s);
     }else if(!inDelivery(s,CFG.deliveryClearBefore)){
@@ -1184,7 +1185,7 @@ export function createTrack(scene) {
       if (storm) {
         rewards(nextRow, 1);
         for (let j=-2; j<=2; j++) addCoinRaw(0,nextRow+j*2,.88);
-        if (!isReserved(1,nextRow)) addObstacle('cones',1,nextRow);
+        if (CFG.cones && !isReserved(1,nextRow)) addObstacle('cones',1,nextRow);
         nextRow += Math.max(36,pace*1.7)*(1+.5*blizzard);
         continue;
       }
@@ -1219,7 +1220,7 @@ export function createTrack(scene) {
         if (end) { nextRow = end; continue; }
       }
       if (nextRow>=nextRail && launchRow(nextRow)) { nextRow+=64; continue; }
-      if (nextRow >= nextWorks && !gateSoon && !ride().road) {
+      if (CFG.cones && nextRow >= nextWorks && !gateSoon && !ride().road) {
         const length=tryWorks(nextRow);
         if(length){ nextRow+=length+18; continue; }
       }
