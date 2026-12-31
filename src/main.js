@@ -1802,10 +1802,10 @@ function crash(hit,side){
   const closing=Math.max(0,speed-(hit.vs??-(hit.k?hit.k*speed:hit.v||0))), hard=.45+.55*Math.min(1,closing/26), dir=Math.sign(hit.x-st.x)||1;
   // в пробке: задел бок или ткнулся в бампер на малой скорости — царапина, а не авария
   if(hit.crowd && hit.k<0 && (side || closing<5.5)){
-    health-=side?4:2+closing;
+    health-=side?2.5:1.5+closing;
     if(health<=0){health=0;return hit;}
     ghostT=side?.3:.12;
-    if(side){gasK*=.9;player.shove(hit,2.4);hit.x+=dir*.12;}
+    if(side){gasK*=.96;player.shove(hit,1.5);hit.x+=dir*.2;}
     else{gasK*=Math.min(1,Math.max(.12,(hit.vs||0)/Math.max(1,speed)));track.bump(hit,st.distance+R.front+.08);}
     collisionFeedback({kind:'side',force:side?.55:.35+closing*.05,shake:.2,buzz:22});
     return null;
@@ -2045,6 +2045,7 @@ function step(real) {
       if(!c.done && d>c.to){c.done=true;timeLeft+=CFG.clogTime;audio.coin(8);health=Math.min(100,health+15);showBonus(CFG.timer?t('Пробка пройдена! +{0} с',CFG.clogTime):t('Пробка пройдена! Ремонт +15%'));}
     }
   }
+  track.intent = state==='run' && pedals ? pedals.turn || (Math.abs(player.st.vx||0)>1.2 ? Math.sign(player.st.vx) : 0) : 0;
   track.cruise = state === 'run' ? cruise : 0;
   track.update(dt, player.st.distance, speed, state === 'run', dv.slow, player.st.x,perf.traffic,weather.blizzard);
 
