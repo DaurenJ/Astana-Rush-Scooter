@@ -769,7 +769,7 @@ export function createTrack(scene) {
   const OWN=[[-1,.62],[0,.52],[1,.43]], CONTRA=[[-4,.5],[-3,.56],[-2,.62]], AHEAD_M=132;
   const lists=new Map([...OWN,...CONTRA].map(([l])=>[l,[]]));
   const holeK=d=>difficulty(d);
-  let intent=0, clogs=[], nextClog=230, changeT=2, passed=0, close=0, myV=0, leadGap=99, leadV=0;
+  let thin=1, intent=0, clogs=[], nextClog=230, changeT=2, passed=0, close=0, myV=0, leadGap=99, leadV=0;
   function crowdFrom(d){clogs=[];nextClog=d+230;changeT=2;passed=close=0;for(const l of lists.values())l.next=l.gap=undefined;}
   const inClog=s=>clogs.some(c=>s>c.from&&s<c.to);
   function crowdCar(lane,at,k,own){
@@ -780,8 +780,8 @@ export function createTrack(scene) {
     if(!own && Math.random()<.25)o.flash={t:-1,at:rnd(28,42)};
     return o;
   }
-  const ownGap=d=>Math.random()<.1+.12*holeK(d) ? rnd(7,10) : rnd(20-6*holeK(d),46-16*holeK(d));
-  const contraGap=d=>Math.random()<.25 ? rnd(5,9) : rnd(22-6*holeK(d),50-18*holeK(d));
+  const ownGap=d=>Math.random()<.08+.1*holeK(d) ? rnd(8,11) : rnd(27-8*holeK(d),54-18*holeK(d))*thin;
+  const contraGap=d=>Math.random()<.2 ? rnd(5,9) : rnd(27-7*holeK(d),56-18*holeK(d))*thin;
   function crowd(d,base,dt,alive,empty,px){
     for(const l of lists.values())l.length=0;
     for(const o of obstacles){
@@ -1181,7 +1181,7 @@ export function createTrack(scene) {
       else farRows(d,speed);
     }
     if(avenue.wide && !quiet && !storm)wideBuses(d);
-    if(avenue.wide && ride().road){myV=alive?speed:0;crowd(d,cruise||speed,dt,alive,quiet||storm,px);}
+    if(avenue.wide && ride().road){myV=alive?speed:0;thin=storm?1.5:1;crowd(d,cruise||speed,dt,alive,quiet,px);}      // в бурю машин меньше, но дорога не пустеет
     else if(avenue.wide)streams(d,cruise||speed,dt,alive,quiet||storm);
     if((avenue.yard) && !quiet && !storm && !ride().road)linePosts(d,px);
     // дорисовываем ряды до горизонта
