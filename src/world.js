@@ -121,8 +121,8 @@ function meadow(g,w,h){
 
 const ROAD_TILE=12;
 function roadTexture(wide=false,yard=false) {
-  const width=yard?5:wide?4*avenue.width:2*CFG.roadHalf;
-  const lanes=yard?[0,1]:wide?[-1.5,-0.5,0.5,1.5]:[-1,0,1];
+  const width=yard?5:wide?6*avenue.width:2*CFG.roadHalf;
+  const lanes=yard?[0,1]:wide?[-2.5,-1.5,-0.5,0.5,1.5,2.5]:[-1,0,1];
   return canvasTex(512,1024,(g,w,h)=>{
     const px=w/width;
     g.fillStyle=yard?'#6a6b6d':'#585a5d';
@@ -170,7 +170,7 @@ function roadTexture(wide=false,yard=false) {
         g.fillStyle=paint;
       };
       line(0.24); line(width-0.24);
-      if(wide) { line(width/2-0.12); line(width/2+0.12); }
+      if(wide) { line(width/2-0.16); line(width/2+0.16); line(width/2-0.16); line(width/2+0.16); for(const d of [-2,2])line(width/2+d*avenue.width,true); }
       for(const d of [-1,1]) line(width/2+d*(wide?avenue.width:CFG.laneWidth/2),true);
     }
     g.fillStyle='#333940'; g.fillRect(w-0.18*px,340,px*0.15,44);
@@ -347,7 +347,7 @@ export function createWorld(scene) {
   wideTex.repeat.set(1, len / ROAD_TILE);
   scrollers.push({ tex: wideTex, tile: ROAD_TILE });
   const wideParts = [
-    strip(4 * avenue.width, avenue.center, 0, new THREE.MeshStandardMaterial({map:wideTex, roughness:0.92})),
+    strip(6 * avenue.width, avenue.center, 0, new THREE.MeshStandardMaterial({map:wideTex, roughness:0.92})),
     strip(medR + CFG.farRoad + avenue.left, (avenue.left - medR - CFG.farRoad)/2, CFG.curbHeight,
       walkMat,-1),
     curbAt(avenue.left - 0.05,-1)

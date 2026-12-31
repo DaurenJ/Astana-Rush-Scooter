@@ -237,7 +237,7 @@ export function createInspector(scene) {
     let ev=null;
     st.age+=dt;
     let ahead=st.s-p.d;
-    const first=avenue.wide?-2:-1;
+    const first=avenue.wide?-4:-1;
     const sidewalk=p.lane<first || p.lane>1;
     const side=st.left?-1:1;
     const turnAt=Math.max(5,p.speed*.42);

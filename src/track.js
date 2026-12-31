@@ -202,7 +202,7 @@ export function createTrack(scene) {
   }
   function changeRoad(d) {
     clearRows();
-    nextFar=d+54;farOpen=-5;
+    nextFar=d+54;farOpen=-5;streamsFrom(d);
     nextRow = d + (d < 1 ? FIRST_ROW : 50);
     nextWorks = Math.max(nextWorks, d + 120);
     nextJam = Math.max(nextJam, d + 210);
@@ -212,7 +212,7 @@ export function createTrack(scene) {
     clearRows();nextRover=rnd(200,430);nextJay=rnd(120,165);nextTaxi=rnd(85,170);nextSuitcase=rnd(1350,2600);lastDrop=null;
     jam = null; nextJam = rnd(900, 1400);
     newWord();nextLetter=65;nextNote=rnd(240,440);
-    nextFar=30;farOpen=-5;
+    nextFar=30;farOpen=-5;streamsFrom(0);
     nextRail=0;lastGate=0;
     works = null; nextWorks = rnd(255, 305); nextRoofRun = rnd(350, 550);
     nextKumys = Math.random() < .5;
@@ -318,7 +318,7 @@ export function createTrack(scene) {
     if(s<nextTaxi || s-d<81 || inDelivery(s,95) || inDelivery(s-40,65) ||
        convoy || roofRun&&s<roofRun.to+35 || works&&s<works.to+35 ||
        jam&&s<jam.to+35)return false;
-    const lanes=avenue.yard?[0,1]:avenue.wide?[-2,-1,0,1]:[-1,0,1];
+    const lanes=avenue.lanes;
     const nearStop=avenue.classic&&stopsBetween(s-45,s+25).length>0;
     const candidates=lanes.flatMap(lane=>lanes.filter(source=>Math.abs(source-lane)===1)
       .map(source=>({lane,source})));
@@ -571,7 +571,7 @@ export function createTrack(scene) {
     if(ride().road||s<nextRover || s-d<70 || inDelivery(s,135) || convoy || taxiActive() ||
        (roofRun && s<roofRun.to+28) || (works && s<works.to+28) ||
        (jam && s<jam.to+28) || (avenue.classic && stopsBetween(s-22,s+22).length))return false;
-    const lanes=avenue.yard?[0,1]:avenue.wide?[-2,-1,0,1]:[-1,0,1];
+    const lanes=avenue.lanes;
     const clear=l=>!reserved.some(r=>r.lane===l && r.from<s+8 && r.to>s-8) &&
       lateCorridorClear(l,s,0,1.04,d,pace);
     const targets=lanes.filter(clear).sort((a,b)=>Math.abs(laneX(a)-px)-Math.abs(laneX(b)-px));
@@ -685,7 +685,7 @@ export function createTrack(scene) {
       if(side>0)lastStopBus=stop; else servedLeft=stop;   // запомнить сразу: иначе автобус ставился заново каждый кадр
       busStops.push(stop); if(busStops.length>8)busStops.shift();
       if(Math.random()>.62)continue;
-      const bus=addObstacle('bus',side>0?1:-2,stop-(side>0?8:3),0,true);
+      const bus=addObstacle('bus',side>0?1:-4,stop-(side>0?8:3),0,true);
       bus.x=(side>0?CFG.roadHalf:avenue.left)+side*BAY.width/2;
       bus.obj.rotation.y=side>0?Math.PI:0;
       bus.obj.userData.setStopped(true);
@@ -759,29 +759,48 @@ export function createTrack(scene) {
     }
   }
 
-  function wideRow(s,d,pace){
-    const first=obstacles.length;
-    const open=nextGuide(-2,1),density=Math.min(.98,.93+.05*difficulty(s)+traffic*.07+.11*latePressure(s))*(ride().road?.76:1);   // машине с тротуара не помочь — рядов посвободнее
-    let left=false,right=false;
-    for(const lane of [-2,-1,0,1]){
-      if(lane===open || taxiReserved(lane,s) || Math.random()>density)continue;
-      const car=movingVehicle(pick(BLOCKERS),lane,s,d,wideFlow(lane,s)>0,pace);
-      if(!car)continue;
-      if(lane===-2)left=true;
-      if(lane===1)right=true;
+  // Шесть полос, плотный поток. Каждая сторона — колонна, что едет с одной скоростью (доля от скорости игрока),
+  // поэтому просветы не схлопываются: в каждом ряду одна полоса свободна, а переход в соседнюю всегда успеваешь.
+  const FLOW=[{k:-.5,lanes:[-1,0,1]},{k:.6,lanes:[-4,-3,-2]}].map(f=>({...f,s:0,open:f.lanes[1],was:null,last:0}));
+  function streamsFrom(d){for(const f of FLOW){f.s=d+(f.k<0?34:60);f.was=null;f.last=0;f.open=f.lanes[1];}}
+  function streams(d,speed,dt,alive,empty){
+    for(const f of FLOW){
+      if(alive)f.s-=f.k*speed*dt;
+      if(empty){f.s=Math.max(f.s,d+CFG.viewDistance+10);f.was=null;continue;}
+      while(f.s<d+CFG.viewDistance+12)streamRow(f,d,speed);
     }
-    // Только внутри пары полос одного направления. Сосед может быть
-    // свободной дорожкой с монетами: к встрече машина уже покинет её.
-    for(let i=first;i<obstacles.length;i++){
-      const car=obstacles[i];
-      const source=car.lane<0 ? -3-car.lane : 1-car.lane;
-      if(s>=ONCOMING && (car.lateOncoming || Math.sign(wideFlow(source,s))!==Math.sign(car.k)))continue;
-      planMerge(car,d,s,source);
+  }
+  function streamRow(f,d,speed){
+    const s=f.s, front=f.k>0, meet=d+(s-d)/(1+f.k), pace=Math.max(speedAt(meet),speed,12);   // где игрок поравняется с рядом
+    const hard=difficulty(meet), closing=pace*(1+f.k), first=f.lanes[0];
+    const counter=inDelivery(meet)||inDelivery(meet+10);
+    if(counter && !front)f.open=1;
+    else if(Math.random()<.5+.2*hard)f.open=Math.max(first,Math.min(first+2,f.open+(Math.random()<.5?-1:1)));
+    const car=(lane,at,type)=>{
+      const o=addObstacle(type,lane,at,front?f.k*pace:0,false,type==='car'?nextCar():null);
+      o.k=f.k;o.lateTraffic=true;
+      if(front && Math.random()<.3)o.flash={t:-1,at:rnd(28,42)};
+      return o;
+    };
+    let long=0;
+    for(const lane of f.lanes){
+      if(lane===f.open || counter && !front && lane>=0)continue;
+      if(!front && meet<110 && Math.random()<.3)continue;            // на разгоне чуть свободнее
+      const type=long===0 && Math.random()<(front?.1:.13) ? 'bus' : 'car';
+      const o=car(lane,s+rnd(-1.6,1.6),type);
+      if(type==='bus')long=o.p.len;
+      if(type==='car')planMerge(o,d,meet,f.open);                    // подрезает: уходит из свободной полосы в свою
+      if(!o.merge)o.x+=rnd(-.16,.16);
+      // бампер к бамперу: полоса занята и в прошлом ряду — ставим между ними ещё машину
+      if(f.was && f.was.open!==lane && f.last-f.was.long>14.5 && type==='car' && !o.merge && Math.random()<.85)
+        car(lane,s-(f.last-f.was.long)/2-1.2,'car').x+=rnd(-.16,.16);
     }
-    tailgate(first,d,pace);
-    sidewalkRow(s,-3,left,d,pace);
-    sidewalkRow(s,2,right,d,pace);
-    guideCoins(s,open,d,pace);
+    if(!front && !counter)guideCoins(meet,f.open,d,pace);
+    else if(front && Math.random()<.3)for(let j=-2;j<=2;j++)addCoin(f.open,meet+j*2,.88);
+    f.was={open:f.open,long:Math.max(0,long-4.7)};
+    // место, чтобы сменить полосу между рядами: время на манёвр + длины машин
+    f.last=9.5+closing*(front?.5:.84-.16*hard)+rnd(0,front?7:4)+f.was.long;
+    f.s+=f.last;
   }
 
   // Свободный объезд справа. Банка стоит на крыше, а не под автобусом.
@@ -1039,7 +1058,8 @@ export function createTrack(scene) {
       else farRows(d,speed);
     }
     if(avenue.wide && !quiet && !storm)wideBuses(d);
-    if((avenue.wide || avenue.yard) && !quiet && !storm && !ride().road)linePosts(d,px);
+    if(avenue.wide)streams(d,speed,dt,alive,quiet||storm);
+    if((avenue.yard) && !quiet && !storm && !ride().road)linePosts(d,px);
     // дорисовываем ряды до горизонта
     // обучение: дорога пустая, ряды начнутся за туманом, когда оно кончится
     if (quiet) nextRow = Math.max(nextRow, d + CFG.viewDistance + 10);
@@ -1057,10 +1077,10 @@ export function createTrack(scene) {
       }
       // перед аркой не начинаем длинные участки, чтобы полоса под сводом поместилась
       const gateSoon=avenue.classic && gateBetween(nextRow-5,nextRow+130)>lastGate;
-      if(alive && !gateSoon && tryRover(nextRow,d,pace,px)){
+      if(alive && !gateSoon && !avenue.wide && tryRover(nextRow,d,pace,px)){
         nextRow+=Math.max(32,pace*1.4);continue;
       }
-      if(alive && !gateSoon && tryJay(nextRow,d,pace,px)){
+      if(alive && !gateSoon && !avenue.wide && tryJay(nextRow,d,pace,px)){
         nextRow+=Math.max(30,pace*1.35);continue;
       }
       if(avenue.park){
@@ -1068,7 +1088,7 @@ export function createTrack(scene) {
         nextRow+=Math.max(rnd(24,31)-5*lively(nextRow)-4*difficulty(d)-2*late,pace*(1.12-.09*late));
         continue;
       }
-      if(alive && !gateSoon && tryTaxi(nextRow,d,pace)){
+      if(alive && !gateSoon && !avenue.wide && tryTaxi(nextRow,d,pace)){
         nextRow+=Math.max(29,pace*1.22);continue;
       }
       if (avenue.yard) {
@@ -1077,8 +1097,8 @@ export function createTrack(scene) {
         continue;
       }
       if (avenue.wide) {
-        wideRow(nextRow, d, pace);
-        nextRow += Math.max(rnd(24,30)-6*lively(nextRow)-4*difficulty(d)-2*late,pace*(1.15-.08*late));
+        sidewalkRow(nextRow,2,false,d,pace);sidewalkRow(nextRow,avenue.leftWalk,false,d,pace);   // машины — в streams()
+        nextRow += Math.max(rnd(24,30),pace*1.15);
         continue;
       }
       if (nextRow > lastGate) {

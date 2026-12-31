@@ -758,6 +758,7 @@ let lastRoad='';
 function randomRoad(first=false){
   const options=roads.filter(r=>r!==(first?lastRoad:avenue.mode));
   if(debugMode && roads.includes(routeParams.get('road')))return routeParams.get('road');
+  return 'wide';                                    // пока вся игра — на шестиполосном проспекте
   const mode=first && (routeParams.has('triumph')||routeParams.has('architecture')) ? 'yard' : first && new URLSearchParams(location.search).has('lrt') ? 'classic' : first && parkStart ? 'park' : options[Math.floor(Math.random()*options.length)];
   if(first)lastRoad=mode;
   return mode;
@@ -895,7 +896,7 @@ function updateDelivery(dt) {
       assignOrder(dv.k); updateEarn(true);               // новый заказ с прилавка — своя цена
     }
     if (dv.t >= GIVE_TIME) {
-      dv.phase = 'corner';
+      dv.phase = avenue.wide ? 'leave' : 'corner';     // с проспекта не сворачиваем
       dv.t = 0;
       dv.switched = false;
     }
@@ -1946,7 +1947,7 @@ function step(real) {
     audio.delivery();runFx.celebrate?.(player.st);
   }
   if(state==='run'){
-    if(player.st.distance>=ONCOMING&&!announcedOncoming){
+    if(player.st.distance>=ONCOMING&&!announcedOncoming&&!avenue.wide){
       announcedOncoming=true;warn(t('⚠️ 7 км · Встречный поток!'));
     }
     const stage=hardStage(player.st.distance);
@@ -1995,7 +1996,7 @@ function step(real) {
       tip('jam',t('Кептеліс! Час пик — беги по крышам 🚗🚗🚗')+' '+route);
     }
   }
-  shake = Math.max(shake, railway.update(dt, { d: player.st.distance, speed, state, busy: events.busy() || !!railUntil || dv.phase !== 'idle' }));
+  shake = Math.max(shake, railway.update(dt, { d: player.st.distance, speed, state, busy: avenue.wide || events.busy() || !!railUntil || dv.phase !== 'idle' }));
   track.update(dt, player.st.distance, speed, state === 'run', dv.slow, player.st.x,perf.traffic,weather.blizzard);
 
   if(state==='run'){

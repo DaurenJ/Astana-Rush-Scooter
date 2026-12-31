@@ -128,7 +128,7 @@ export function createRailway({ scene, track, player, audio, landmarks, delivery
     for (const a of arms) a.pivot.parent.removeFromParent(); arms = []; lamps = [];
     const R = CFG.roadHalf + .55, walk = laneX(2, 1e9);
     if (avenue.classic) { buildGate(R, -1, CFG.roadHalf * 2 + .3, GATE, [-1, 0, 1]); buildGate(laneX(-3, 1e9) - 1.35, 1, laneX(-2, 1e9) - laneX(-3, 1e9) + 2.5, GATE, [-3, -2], true); buildGate(-(CFG.roadHalf + CFG.median + CFG.farRoad + .55), 1, CFG.farRoad + .2, -GATE, [-6, -5, -4]); }
-    else if (avenue.wide) { const half = (R - avenue.left + .55) / 2; buildGate(R, -1, half - .3, GATE, [1, 0]); buildGate(avenue.left - .55, 1, half - .3, GATE, [-2, -1]); buildGate(laneX(-3, 1e9) - 1.5, 1, 2.5, GATE, [-3], true); }
+    else if (avenue.wide) { const half = (R - avenue.left + .55) / 2; buildGate(R, -1, half - .3, GATE, [1, 0, -1]); buildGate(avenue.left - .55, 1, half - .3, GATE, [-4, -3, -2]); buildGate(laneX(-5, 1e9) - 1.5, 1, 2.5, GATE, [-5], true); }
     else { buildGate(R, -1, CFG.roadHalf + 1.9, GATE, [0, 1]); buildGate(laneX(-1) - 1.5, 1, 2.5, GATE, [-1], true); }
     buildGate(walk + 1.6, -1, 2.6, GATE, [2], true);
   }

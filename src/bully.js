@@ -12,7 +12,7 @@ const LOOK = { id:'rival', sweater:0xd3262b, collar:0xa81a20, pants:0x34333f, sh
 const BEHIND = 10, WINDUP = .62, WAIT = 9, SIDE = 1.3, AHEAD = .9, HIT_Y = .9;
 export const SAFE_TIME = 1;                       // столько секунд бега новая полоса должна быть свободна
 
-const firstLane = () => avenue.wide ? -2 : -1;      // во дворе и в парке −1 — левый тротуар
+const firstLane = () => avenue.wide ? -4 : -1;      // во дворе и в парке −1 — левый тротуар
 
 // Свободна ли полоса на ближайшие секунды (с учётом того, что машины сами едут)
 export function laneFree(obstacles, lane, d, speed, time) {

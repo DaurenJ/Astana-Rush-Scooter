@@ -82,13 +82,15 @@ export const avenue = { mode: 'classic',
   get park() { return this.mode === 'park'; },
   get yard() { return this.mode === 'yard' || this.park; },
   get classic() { return this.mode === 'classic'; },
-  get leftWalk(){return this.classic?-7:this.wide?-3:-1;},
-  yardLeft: -1.5, yardCenter: 1, width: 2.8, left: -7.7, center: -2.1 };
+  get leftWalk(){return this.classic?-7:this.wide?-5:-1;},
+  yardLeft: -1.5, yardCenter: 1, width: 2.8, left: -13.3, center: -4.9,
+  // проспект в шесть полос: −4…−2 встречные, −1…1 наши, между ними только двойная сплошная
+  get lanes() { return this.yard ? [0,1] : this.wide ? [-4,-3,-2,-1,0,1] : [-1,0,1]; } };
 // Двор: два тротуара и две полосы по 2,5 м.
 export const laneX = (l,s) => avenue.yard
   ? (l < 0 ? avenue.yardLeft - CFG.walkOffset : l >= 2 ? CFG.walkLaneX : avenue.yardCenter + (l - 0.5)*2.5)
   : avenue.wide
-  ? (l === -3 ? avenue.left - CFG.walkOffset - bayOffset(-1,s) : l === 2 ? CFG.walkLaneX + bayOffset(1,s) : CFG.roadHalf + (l - 1.5) * avenue.width)
+  ? (l === -5 ? avenue.left - CFG.walkOffset - bayOffset(-1,s) : l === 2 ? CFG.walkLaneX + bayOffset(1,s) : CFG.roadHalf + (l - 1.5) * avenue.width)
   // -7 тротуар, -6…-4 вторая проезжая часть, -3 и -2 по краям разделителя.
   : l===-7 ? -(CFG.roadHalf+CFG.median+CFG.farRoad+CFG.walkOffset)
   : l<=-4 ? -(CFG.roadHalf+CFG.median+CFG.farRoad/2)+(l+5)*CFG.laneWidth

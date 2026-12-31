@@ -408,7 +408,7 @@ export function createPlayer(scene) {
     // Смотрим вдоль изгиба тротуара с небольшим опережением.
     // На выходе из кармана уклон меняет знак, на прямом участке он нулевой.
     let bend=0, heading=0, curve=0;
-    if (!free && (st.lane===2 || (avenue.wide && st.lane===-3)) && !avenue.yard) {
+    if (!free && (st.lane===2 || (avenue.wide && st.lane===avenue.leftWalk)) && !avenue.yard) {
       const ahead=st.distance+Math.min(1.4,speed*.065);
       const before=laneX(st.lane,ahead-2), after=laneX(st.lane,ahead+2);
       const angle=Math.atan((after-before)/4);
