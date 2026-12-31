@@ -22,12 +22,15 @@ const css = `
 #game.wide #padL {left:max(20px,env(safe-area-inset-left,0px))} #game.wide #padR {right:max(20px,env(safe-area-inset-right,0px))}
 #gear {position:absolute;z-index:1;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(150px + env(safe-area-inset-bottom,0px));display:none;width:62px;padding:7px 6px 6px;border-radius:14px;background:#0b2036b8;color:#fff;text-align:center;font:900 21px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
 #gear.on {display:block} #gear small {display:block;font-size:10px;font-weight:700;opacity:.8;margin-top:2px}
-#gear div {display:flex;flex-direction:column-reverse;gap:3px;margin-bottom:6px} #gear div i {height:7px;border-radius:4px;background:#ffffff2e;transition:background .12s}
-#gear div i.lit {background:#43d68c} #gear div i.lit:nth-child(n+5) {background:#ffc22e} #gear div i.lit:nth-child(6) {background:#ff5a3c}
+#gear div {display:flex;flex-direction:column-reverse;gap:3px;margin-bottom:6px} #gear div i {height:5px;border-radius:4px;background:#ffffff2e;transition:background .12s}
+#gear div i.lit {background:#43d68c} #gear div i.lit:nth-child(n+6) {background:#ffc22e} #gear div i.lit:nth-child(8) {background:#ff5a3c}
 #gear.pop {animation:gearPop .22s} @keyframes gearPop {45% {transform:scale(1.14)}}
 #game.wide #gear {right:max(24px,env(safe-area-inset-right,0px));bottom:calc(138px + env(safe-area-inset-bottom,0px))}
-#gearTip {position:absolute;z-index:2;left:50%;top:27%;transform:translateX(-50%);display:none;padding:12px 18px;border-radius:16px;background:#0b2036e0;color:#fff;font:800 17px/1.35 system-ui,sans-serif;text-align:center;white-space:nowrap;pointer-events:none}
-#gearTip.on {display:block} #gearTip b {display:block;font-size:30px;line-height:1;color:#43d68c;animation:gearUp .8s infinite alternate} @keyframes gearUp {to {transform:translateY(-9px)}}
+#near {position:absolute;z-index:2;left:50%;top:74px;transform:translateX(-50%);opacity:0;padding:6px 14px;border-radius:13px;background:#ff9d1fe8;color:#1d1200;font:900 18px/1.1 system-ui,sans-serif;white-space:nowrap;pointer-events:none}
+#near.go {animation:nearGo 1.1s ease-out} @keyframes nearGo {0% {opacity:0;transform:translate(-50%,14px) scale(.7)} 14% {opacity:1;transform:translate(-50%,0) scale(1.12)} 24% {transform:translate(-50%,0) scale(1)} 75% {opacity:1} 100% {opacity:0;transform:translate(-50%,-14px)}}
+#gearTip {position:absolute;z-index:2;right:calc(84px + env(safe-area-inset-right,0px));bottom:calc(176px + env(safe-area-inset-bottom,0px));display:none;padding:9px 13px;border-radius:14px;background:#0b2036d8;color:#fff;font:800 14px/1.45 system-ui,sans-serif;white-space:nowrap;pointer-events:none}
+#game.wide #gearTip {right:calc(98px + env(safe-area-inset-right,0px));bottom:calc(160px + env(safe-area-inset-bottom,0px))}
+#gearTip.on {display:block} #gearTip b {display:inline-block;width:18px;font-size:18px;color:#43d68c} #gearTip b:first-child {animation:gearUp .7s infinite alternate} @keyframes gearUp {to {transform:translateY(-5px)}}
 #pause:not([hidden])~#gear,#pause:not([hidden])~#gearTip {display:none}
 `;
 export function createDrive(root) {
@@ -35,16 +38,17 @@ export function createDrive(root) {
   const box = document.createElement('div'); box.id = 'drive'; box.innerHTML = '<i></i>'; root.appendChild(box);
   const bar = box.firstChild; let on = false, hp = -1, pads = false;
   const held = {};
-  // ---------- скорость: ступени 0…6, свайп вверх +1, вниз −1; машина сама держит выбранную ----------
-  const STEP = [0, .2, .38, .56, .76, 1, 1.3], FLICK = 26, HOLD = 320, REPEAT = 170;
-  let gear = 1, swipes = 0, still = 0, shown = -1;
-  const meter = document.createElement('div'); meter.id = 'gear'; meter.innerHTML = '<div>' + '<i></i>'.repeat(6) + '</div><span>0</span><small></small>'; root.appendChild(meter);
+  // ---------- скорость: ступени 0…8, свайп вверх +1, вниз −1; машина сама держит выбранную ----------
+  const TOP = 8, STEP = [0, .22, .4, .56, .7, .84, 1, 1.16, 1.34], FLICK = 26, HOLD = 320, REPEAT = 170;
+  let cap = 9, tipT = 0, gear = 3, swipes = 0, still = 0, shown = -1;
+  const meter = document.createElement('div'); meter.id = 'gear'; meter.innerHTML = '<div>' + '<i></i>'.repeat(TOP) + '</div><span>0</span><small></small>'; root.appendChild(meter);
   const tip = document.createElement('div'); tip.id = 'gearTip'; root.appendChild(tip);
+  const nearBox = document.createElement('div'); nearBox.id = 'near'; root.appendChild(nearBox);
   const lamps = meter.firstChild.children, digits = meter.children[1];
   function shift(n, own = true) {
-    const g = Math.max(0, Math.min(6, gear + n)); if (own) swipes++;
+    const g = Math.max(0, Math.min(TOP, gear + n)); if (own) swipes++;
     if (g === gear) return; gear = g; if (own) feel(n > 0 ? 'line' : 'slip');
-    for (let i = 0; i < 6; i++) lamps[i].classList.toggle('lit', i < gear);
+    for (let i = 0; i < TOP; i++) lamps[i].classList.toggle('lit', i < gear);
     meter.classList.remove('pop'); void meter.offsetWidth; meter.classList.add('pop');
   }
   // Один свайп — одна ступень. Не отпускаешь палец после свайпа — ступени идут дальше сами (вниз — до остановки).
@@ -63,7 +67,7 @@ export function createDrive(root) {
     return true;
   }
   const drop = () => { for (const f of fingers.values()) { clearTimeout(f.timer); clearInterval(f.timer); } fingers.clear(); };
-  lamps[0].classList.add('lit');
+  for (let i = 0; i < gear; i++) lamps[i].classList.add('lit');
   root.addEventListener('pointerdown', e => { if (pads && !e.button && !e.target.closest('button,input,textarea,select,a')) press(e); });
   root.addEventListener('pointermove', drag);
   for (const n of ['pointerup', 'pointercancel']) { root.addEventListener(n, lift); addEventListener(n, lift); }
@@ -80,22 +84,25 @@ export function createDrive(root) {
   const left = pad('padL', 'left', 'M15.500 4 7.500 12l8 8'), right = pad('padR', 'right', 'm8.500 4 8 8-8 8');
   const free = () => { left.free(); right.free(); drop(); };
   const KEYS = { ArrowUp: 1, KeyW: 1, ArrowDown: -1, KeyS: -1 };
-  addEventListener('keydown', e => { if (!pads || e.target.closest?.('input,textarea')) return; if (KEYS[e.code]) shift(KEYS[e.code]); else if (e.code === 'Space') shift(-6); });
+  addEventListener('keydown', e => { if (!pads || e.target.closest?.('input,textarea')) return; if (KEYS[e.code]) shift(KEYS[e.code]); else if (e.code === 'Space') shift(-TOP); });
   addEventListener('blur', free);
   return {
     // что выбрано; зовём каждый кадр езды на машине. target — доля полного хода
-    read(dt, speed) {
+    // ahead — сколько метров до машины впереди
+    read(dt, speed, ahead = 99) {
+      if (cap < 9 && ahead > 9) cap = 9;             // дорога открылась — снова своя скорость
       still = gear ? 0 : still + dt; const v = Math.round(speed * 3.6);
       if (v !== shown) { shown = v; digits.textContent = v; }
-      tip.classList.toggle('on', swipes < 3 || still > 3);
-      return { target: STEP[gear] * 1.1, turn: (held.right ? 1 : 0) - (held.left ? 1 : 0) };
+      tipT += dt; tip.classList.toggle('on', swipes < 3 && tipT < 12 || still > 3);
+      return { target: Math.min(cap, STEP[gear] * 1.1), turn: (held.right ? 1 : 0) - (held.left ? 1 : 0) };
     },
     hold(k, v) { held[k] = v; },
     get gear() { return gear; }, set gear(v) { shift(v - gear, false); },
-    // уткнулись в машину: держим её скорость, а не долбим бампер
-    match(k) { let g = 0; while (g < 6 && STEP[g + 1] * 1.1 <= k + .04) g++; if (g < gear) shift(g - gear, false); },
-    reset() { gear = 0; shift(1, false); still = 0; },
-    show(v) { const p = v && !!ride().road; if (p !== pads) { pads = p; left.el.classList.toggle('on', p); right.el.classList.toggle('on', p); meter.classList.toggle('on', p); if (!p) tip.classList.remove('on'); else { tip.innerHTML = '<b>↑</b>' + t('Свайп вверх — быстрее') + '<br>' + t('вниз — медленнее'); meter.lastChild.textContent = t('км/ч'); } free(); } if (v === on) return; on = v; box.classList.toggle('on', v); root.classList.toggle('driving', v); },
+    // догнали машину: держим её скорость, а не долбим бампер; выбранная ступень остаётся
+    match(k) { cap = Math.min(cap, Math.max(0, k)); },
+    near(text) { nearBox.textContent = text; nearBox.classList.remove('go'); void nearBox.offsetWidth; nearBox.classList.add('go'); },
+    reset() { gear = 0; shift(3, false); still = 0; cap = 9; tipT = 0; },
+    show(v) { const p = v && !!ride().road; if (p !== pads) { pads = p; left.el.classList.toggle('on', p); right.el.classList.toggle('on', p); meter.classList.toggle('on', p); if (!p) tip.classList.remove('on'); else { tip.innerHTML = '<b>↑</b>' + t('свайп — быстрее') + '<br><b>↓</b>' + t('свайп — медленнее'); meter.lastChild.textContent = t('км/ч'); } free(); } if (v === on) return; on = v; box.classList.toggle('on', v); root.classList.toggle('driving', v); },
     draw(health) { const h = Math.max(0, Math.round(health)); if (h !== hp) { hp = h; bar.style.transform = `scaleX(${h / 100})`; bar.style.background = h > 55 ? '#43d68c' : h > 28 ? '#ffc22e' : '#ff4d40'; } },
   };
 }

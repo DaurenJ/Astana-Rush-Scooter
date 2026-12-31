@@ -20,7 +20,7 @@ export function steer(st,dt,c){
     // … но в пробке руль вывернут сильнее: на 5 км/ч тоже можно юркнуть в окно
     const run=c.speed||0, side=Math.min(FEEL.topSpeed,run*.5+3.4*Math.min(1,run/2.2));
     st.keyT=keys?(st.keyT||0)+dt:0;             // короткое нажатие — чуть подвинуться, долгое — уйти в другую полосу
-    const press=Math.min(side,FEEL.keySpeed*(.5+.5*Math.min(1,st.keyT/.22)));
+    const press=Math.min(side,FEEL.keySpeed*(.55+.45*Math.min(1,st.keyT/.28)));
     if(keys)st.aim=before;
     else{
       if(c.stop)st.aim=clamp(before+v*.12);
@@ -33,9 +33,9 @@ export function steer(st,dt,c){
     let want=0;
     for(let n=Math.max(1,Math.ceil(dt/.006)),h=dt/n,i=0;i<n;i++){
       want=keys ? keys*press : Math.max(-side,Math.min(side,(st.aim-x)*FEEL.follow));
-      v+=(want-v)*(1-Math.exp(-h*(keys?15:FEEL.turn+8)));x+=v*h;
+      v+=(want-v)*(1-Math.exp(-h*(keys?10.5:FEEL.turn)));x+=v*h;
     }
-    if(keys)st.aim=clamp(x+v*.045);              // отпустил — встала, где отпустил
+    if(keys)st.aim=clamp(x+v*.075);              // отпустил — встала, где отпустил
     lead=want-v;                                 // нос смотрит чуть дальше, чем машина уже едет
   }else if(keys){
     v+=(keys*FEEL.keySpeed-v)*(1-Math.exp(-dt*20));

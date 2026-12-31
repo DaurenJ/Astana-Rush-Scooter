@@ -9,7 +9,7 @@ const KEY='astanaScooter.ride';
 export const RIDES={
   kick:{name:'Самокат',half:.2,front:.3,back:.3,high:1.75,low:.8,speed:1,settle:.125,topSpeed:10.5,punch:72,keySpeed:8,bank:.34,harm:52,pull:.5,hum:1},
   moped:{name:'Скутер',half:.27,front:.6,back:.6,high:1.75,low:.95,speed:1.06,settle:.14,topSpeed:9.8,punch:62,keySpeed:7.5,bank:.44,harm:44,pull:.55,hum:.72},
-  car:{name:'Машина',half:.66,front:1.75,back:1.7,high:1.45,low:1.45,speed:1.12,follow:6,turn:16,topSpeed:9.5,keySpeed:7.4,harm:34,pull:.95,hum:.5,road:true},
+  car:{name:'Машина',half:.66,front:1.75,back:1.7,high:1.45,low:1.45,speed:1.35,follow:6,turn:16,topSpeed:9.5,keySpeed:7,harm:34,pull:.95,hum:.5,road:true},
 };
 let id='kick';
 try{const v=new URLSearchParams(location.search).get('ride')||localStorage.getItem(KEY);if(v in RIDES)id=v;}catch{/* приватный режим */}

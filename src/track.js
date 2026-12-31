@@ -766,11 +766,11 @@ export function createTrack(scene) {
   // Каждая полоса живёт сама: у неё своя скорость, машины держат дистанцию за передней, поэтому окна между ними
   // плывут, открываются и закрываются. Проход никто не гарантирует: притормози, дождись окна, влезь.
   // Затор — участок, где попутные еле ползут; за ним поток рассасывается и можно разогнаться.
-  const OWN=[[-1,.7],[0,.58],[1,.47]], CONTRA=[[-4,.5],[-3,.56],[-2,.62]], AHEAD_M=132;
+  const OWN=[[-1,.62],[0,.52],[1,.43]], CONTRA=[[-4,.5],[-3,.56],[-2,.62]], AHEAD_M=132;
   const lists=new Map([...OWN,...CONTRA].map(([l])=>[l,[]]));
   const holeK=d=>difficulty(d);
-  let intent=0, clogs=[], nextClog=230, changeT=2, passed=0, myV=0;
-  function crowdFrom(d){clogs=[];nextClog=d+230;changeT=2;passed=0;}
+  let intent=0, clogs=[], nextClog=230, changeT=2, passed=0, close=0, myV=0, leadGap=99, leadV=0;
+  function crowdFrom(d){clogs=[];nextClog=d+230;changeT=2;passed=close=0;for(const l of lists.values())l.next=l.gap=undefined;}
   const inClog=s=>clogs.some(c=>s>c.from&&s<c.to);
   function crowdCar(lane,at,k,own){
     const o=addObstacle(Math.random()<.09?'bus':'car',lane,at,own?0:k*16,false,null);
@@ -780,8 +780,8 @@ export function createTrack(scene) {
     if(!own && Math.random()<.25)o.flash={t:-1,at:rnd(28,42)};
     return o;
   }
-  const ownGap=d=>Math.random()<.58-.18*holeK(d) ? rnd(13,22-4*holeK(d)) : rnd(4,7);
-  const contraGap=d=>Math.random()<.35 ? rnd(4,8) : rnd(17,34-9*holeK(d));
+  const ownGap=d=>Math.random()<.1+.12*holeK(d) ? rnd(7,10) : rnd(20-6*holeK(d),46-16*holeK(d));
+  const contraGap=d=>Math.random()<.25 ? rnd(5,9) : rnd(22-6*holeK(d),50-18*holeK(d));
   function crowd(d,base,dt,alive,empty,px){
     for(const l of lists.values())l.length=0;
     for(const o of obstacles){
@@ -791,7 +791,7 @@ export function createTrack(scene) {
     }
     for(const l of lists.values())l.sort((a,b)=>a.s-b.s);
     if(!empty && alive){
-      if(nextClog<d+AHEAD_M+40){
+      if(CFG.clogs && nextClog<d+AHEAD_M+40){
         const len=clogs.length ? rnd(70,100)+70*difficulty(nextClog) : 55;
         clogs.push({from:nextClog,to:nextClog+len});nextClog+=len+rnd(230,330);
         if(clogs.length>3)clogs.shift();
@@ -802,7 +802,8 @@ export function createTrack(scene) {
       let edge=last?last.s+last.p.len:d+(own?(lane===0?20:rnd(4,12)):rnd(45,70)), guard=0;
       edge=Math.max(edge,d+(own?8:45));
       for(;guard++<40;){
-        const at=edge+(own?ownGap(d):contraGap(d));if(at>d+AHEAD_M)break;
+        l.next??=own?ownGap(d):contraGap(d);              // просвет выбираем один раз, а не каждый кадр: иначе всегда побеждал самый узкий
+        const at=edge+l.next;if(at>d+AHEAD_M)break;l.next=undefined;
         const o=crowdCar(lane,at,k,own);l.push(o);edge=at+o.p.len;
       }
       // сзади подъезжают те, кто едет быстрее нас: стоишь — полоса рядом не пустеет
@@ -812,12 +813,21 @@ export function createTrack(scene) {
         if(rear-(at+4.7)>l.gap){const o=crowdCar(lane,at,k,true);if(o.type==='bus')o.s-=o.p.len-4.5;l.unshift(o);l.gap=ownGap(d);}
       }
     }
+    // кто прямо перед нами: по нему машина игрока сама придерживает ход
+    leadGap=99;leadV=0;
+    for(const o of obstacles)if(!o.hurt && o.type!=='walker' && o.p.block && o.s>d && Math.abs(o.x-px)<o.p.w/2+.72 && o.s-d-1.75<leadGap){leadGap=o.s-d-1.75;leadV=o.vs||0;}
     if(!alive)return;
+    // «стенка» во всю ширину никому не нужна: средняя и левая машины в ней уходят вперёд
+    for(const o of lists.get(-1)){
+      o.push=1;if(o.s<d+4||o.s>d+70)continue;
+      const near=l=>lists.get(l).find(q=>q!==o&&Math.abs(q.s-o.s)<9.5);
+      if(near(0)&&near(1))o.push=1.45;
+    }
     for(const [lane,k] of OWN){
       const l=lists.get(lane);
       for(let i=l.length-1;i>=0;i--){
         const o=l[i];if(!o.crowd||o.hurt)continue;
-        const nose=o.s+o.p.len, free=base*k*o.wob*(inClog(nose)?.55:1);
+        const nose=o.s+o.p.len, free=base*k*o.wob*(o.push||1)*(inClog(nose)?.55:1);
         o.vs??=free;
         let lim=free;
         const lead=l[i+1];
@@ -842,11 +852,11 @@ export function createTrack(scene) {
       o.slows=o.vs<was-.02*dt*60*.05 || o.vs<1;
       o.move=o.vs*dt;
       if(o.shift)glide(o,dt);
-      if(!o.behind && o.s+o.p.len<d-1.9){o.behind=true;if(o.met)passed++;}
+      if(!o.behind && o.s+o.p.len<d-1.9){o.behind=true;if(o.met){passed++;if(Math.abs(o.x-px)<o.p.w/2+1.85 && Math.abs(o.x-px)>o.p.w/2+.6 && myV-o.vs>3)close++;}}
       else if(!o.met && o.s>d+2)o.met=true;               // обгон считаем только у тех, кто был впереди
     }
     changeT-=dt;
-    if(changeT<=0){changeT=rnd(1.1,2.4)-.5*difficulty(d);tryShift(d,px);}
+    if(changeT<=0){changeT=rnd(2.2,4.2)-difficulty(d);tryShift(d,px);}
   }
   // Попутная перестраивается: поворотник, потом плавно в соседнее окно.
   function tryShift(d,px){
@@ -855,7 +865,7 @@ export function createTrack(scene) {
       const o=pool[Math.random()*pool.length|0], to=o.lane+(Math.random()<.5?-1:1);
       if(to<-1||to>1)continue;
       if(lists.get(to).some(q=>q!==o&&q.s<o.s+o.p.len+2.2&&q.s+q.p.len>o.s-2.2))continue;
-      if(Math.abs(laneX(to,o.s)-px)<2 && o.s-d<13+myV*.35)continue;    // перед самым носом не подрезает
+      if(Math.abs(laneX(to,o.s)-px)<2 && o.s-d<22+myV*.6)continue;    // перед самым носом не подрезает
       o.shift={source:o.lane,from:o.x,to:laneX(to,o.s)+rnd(-.14,.14),u:-.55,t:0};o.lane=to;
       return;
     }
@@ -1665,7 +1675,7 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { set cruise(v) { cruise = v; }, set intent(v) { intent = v; }, bump, get passed() { return passed; }, get clogs() { return clogs; }, addGate, fling, takeFright, clearVehicles, stopsNear: (a, b) => stopsBetween(a, b).length > 0, busStops, clearAhead,  setToyCheck(fn){toyAt=fn;}, warmTraffic, stock:()=>[...Object.values(pools).flat(),...Object.values(powerPool).flat()], setRoofSource(fn){roofSource=fn;}, setDropSource(fn){dropAt=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
+  return { set cruise(v) { cruise = v; }, set intent(v) { intent = v; }, bump, get passed() { return passed; }, get close() { return close; }, get leadGap() { return leadGap; }, get leadV() { return leadV; }, get clogs() { return clogs; }, addGate, fling, takeFright, clearVehicles, stopsNear: (a, b) => stopsBetween(a, b).length > 0, busStops, clearAhead,  setToyCheck(fn){toyAt=fn;}, warmTraffic, stock:()=>[...Object.values(pools).flat(),...Object.values(powerPool).flat()], setRoofSource(fn){roofSource=fn;}, setDropSource(fn){dropAt=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }
 
 

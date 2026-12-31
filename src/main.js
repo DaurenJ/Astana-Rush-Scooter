@@ -264,7 +264,7 @@ player.setOutfit(outfitById(progress.outfit));   // образ из гардер
 const input = createInput(root, () => {});
 // вождение: gasK — доля обычной скорости (газ сам, удар сбрасывает), health — целость транспорта, %
 const drive = createDrive(root);
-let walkK = 1, overtook = 0, pedals = null, cruise = 0;            // педали машины; cruise — с какой скоростью ехали бы на полном газу (по ней едет поток)
+let nearSeen = 0, nearRow = 0, nearT = 0, walkK = 1, overtook = 0, pedals = null, cruise = 0;            // педали машины; cruise — с какой скоростью ехали бы на полном газу (по ней едет поток)
 let feltLane = null, feltAir = false, gasK = 1, health = 100, skidT = 0, scrapeT = 0, gasView = 0, skid = null;
 const delivery = createDelivery(scene);
 const inspector = createInspector(scene);
@@ -1428,7 +1428,7 @@ function resetRun() {
   world.refresh(0);
   input.clear();
   state = 'run'; deadT = 0; runT = 0; speed = CFG.speedStart;
-  gasK = ride().road ? .22 : .9; drive.reset(); health = 100; camYaw = 0;  skid?.reset();
+  gasK = ride().road ? .55 : .9; nearSeen=nearRow=0; drive.reset(); health = 100; camYaw = 0;  skid?.reset();
   timeLeft = CFG.timeStart; endReason = 'crash';
   audio.click(); audio.music('run');
   Object.assign(dv, { left: false, switched: false, k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, earned: 0, taught: false });
@@ -1802,7 +1802,7 @@ function crash(hit,side){
   const closing=Math.max(0,speed-(hit.vs??-(hit.k?hit.k*speed:hit.v||0))), hard=.45+.55*Math.min(1,closing/26), dir=Math.sign(hit.x-st.x)||1;
   // в пробке: задел бок или ткнулся в бампер на малой скорости — царапина, а не авария
   if(hit.crowd && hit.k<0 && (side || closing<5.5)){
-    health-=side?2.5:1.5+closing;
+    nearRow=0;health-=side?2.5:1.5+closing;
     if(health<=0){health=0;return hit;}
     ghostT=side?.3:.12;
     if(side){gasK*=.96;player.shove(hit,1.5);hit.x+=dir*.2;}
@@ -1810,6 +1810,7 @@ function crash(hit,side){
     collisionFeedback({kind:'side',force:side?.55:.35+closing*.05,shake:.2,buzz:22});
     return null;
   }
+  nearRow=0;
   const harm=side?R.harm*.22 : hole?R.harm*.4 : light?(R.road?4:R.harm*.55) : R.harm*hard;
   health-=harm;
   if(health<=0){health=0;return hit;}
@@ -1866,7 +1867,7 @@ function step(real) {
   }
   const wheel=input.wheel();
   drive.show(state==='run');
-  pedals=state==='run' && ride().road && !railUntil ? drive.read(real,speed) : null;
+  pedals=state==='run' && ride().road && !railUntil ? drive.read(real,speed,track.leadGap) : null;
   if(pedals){wheel.dx=0;if(pedals.turn)wheel.keys=pedals.turn;}      // у машины палец по дороге — это скорость, а не руль
   if(!locked && !railUntil && player.st.stumbleT<=0){
     player.st.control={...wheel,canCross:()=>lrt.crossingClear(player.st.distance,player.st.distance+(speed+1)*.23) && world.medianClear(speed*.11)};
@@ -1912,7 +1913,7 @@ function step(real) {
     walkK+=((kerb?.5:1)-walkK)*(1-Math.exp(-dt*3));
     const along=railUntil?1:walkK*Math.cos(player.st.psi||0)*(1-.1*(player.st.slip||0));
     speed = speedAt(player.st.distance) * ride().speed * gasK * along * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK) * (1 + Math.max(.2 * Math.min(1, dashT / .4) * (1 - scooterK), sprintBoost(speedAt(player.st.distance)) * sprintK * toCounter * (1 - .5 * scooterK)));   // на велосипеде и самокате рывок вдвое мягче: они и так быстрее
-    cruise = pedals ? speedAt(player.st.distance) * ride().speed * 1.1 * dv.slow : 0;
+    cruise = pedals ? speedAt(player.st.distance) * 1.23 * dv.slow : 0;
     dashT = Math.max(0, dashT - dt);
     if (player.st.scooter > 0) {
       player.st.scooter = Math.max(0, player.st.scooter - dt);
@@ -2036,6 +2037,13 @@ function step(real) {
   if(state==='run'){
     const n=ride().road?track.passed-overtook:0;
     if(n>0){overtook+=n;timeLeft+=n*CFG.passTime;const e=$(CFG.timer?'ovt':'timer');e.textContent='🚗 '+overtook;e.classList.remove('up');void e.offsetWidth;e.classList.add('up');}
+    // обгон впритык: деньги и серия, пока не заденешь или не отстанешь на 4 секунды
+    nearT-=dt;if(nearT<=0)nearRow=0;
+    if(ride().road && track.close>nearSeen){
+      nearSeen=track.close;nearRow=Math.min(9,nearRow+1);nearT=4;
+      const sum=100*nearRow;dv.earned+=sum;updateEarn(true);audio.whoosh();feel('pass');
+      drive.near(t('Впритык')+(nearRow>1?' ×'+nearRow:'')+' +'+money(sum));
+    }
     if(ride().road)for(const c of track.clogs){
       const d=player.st.distance;
       if(!c.told && d>c.from-75){c.told=true;if(d<c.to)warn(t('🚧 Затор! Ищи окно между машинами'));}
@@ -2193,7 +2201,7 @@ function step(real) {
     deliveries:dv.count,deliveryGap:(dvPlan[dv.k]??Infinity)-d});
   vehicleFx(dt,track.obstacles,world.traffic,weather.night,perf.level);
   lighting.contacts(player.st, track.obstacles, curb, perf.level);
-  gasView+=((state==='run'?THREE.MathUtils.clamp((gasK-1)/.1*.4,0,1):0)-gasView)*(1-Math.exp(-dt*4));
+  gasView+=((state==='run'?THREE.MathUtils.clamp(ride().road?(gasK-.75)/.75:(gasK-1)/.1*.4,0,1):0)-gasView)*(1-Math.exp(-dt*4));
   skid||=createSkid(scene);skid.update(dt,player.st,speed);
   if(state==='run'){
     const ps=player.st, lane=ps.lane, kerb=l=>l===WALK||l===avenue.leftWalk;
