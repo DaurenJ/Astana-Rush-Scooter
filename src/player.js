@@ -343,7 +343,9 @@ export function createPlayer(scene) {
     const target = st.railX ?? laneX(st.lane,st.distance);
     if(free){
       const a=st.control;
+      st.glide=Math.max(0,(st.glide||0)-dt);
       if(a)steer(st,dt,{...a,speed});
+      else if(st.glide>0)steer(st,dt,{speed,canCross:()=>false});
       else {st.aim=st.x;st.vx=st.psi=st.wheel=st.slip=0;}
     }else{
       st.x=st.fromX+(target-st.fromX)*e;
@@ -1188,9 +1190,8 @@ export function createPlayer(scene) {
   function setGround(h) { st.ground = h; }
   // принудительно перейти в полосу (к точке доставки)
   function forceLane(l) {
-    if (st.lane === l) return;
-    motion.stepScale=1;
-    st.prevLane = st.lane; st.fromX = st.x; st.lane = l; st.laneT = 0;
+    if (st.lane === l || st.railX!=null) return;
+    st.glide=.5;st.aim=THREE.MathUtils.clamp(st.x+laneX(l,st.distance)-laneX(st.lane,st.distance),...limits(st.distance));
   }
 
   // задел машину боком при смене полосы — отскок обратно в прежнюю полосу

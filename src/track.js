@@ -1134,11 +1134,15 @@ export function createTrack(scene) {
         o.obj.rotation.y=Math.PI-Math.atan(dx*6*u*(1-u)/18);
       }
       if(o.type==='walker'){
-        o.x=laneX(o.lane,o.s+o.p.len/2);
-        if(ride().road){
-          if(o.fled===undefined && o.s-d<Math.max(11,speed*1.25) && o.s-d>-4 && Math.abs(o.x-px)<3.1){o.fled=0;fright=true;}
-          if(o.fled!==undefined){o.fled+=dt;const u=Math.min(1,o.fled/.42);o.x+=(o.lane===2?1:-1)*2.1*u*(2-u);}
-        }
+        o.line??=rnd(-.35,.45);o.off??=0;o.offV??=0;
+        const out=o.lane===2?1:-1, ahead=o.s-d, line=o.line+.16*Math.sin(time*.7+o.line*20);
+        const scared=ride().road && ahead<Math.max(15,speed*1.7) && ahead>-5 && out*(laneX(o.lane,o.s)-px)<2.6;
+        if(scared && !o.fled){o.fled=true;if(ahead<Math.max(9,speed))fright=true;}
+        const w=scared?5.2:1.6, n=Math.ceil(dt/.016)||1;
+        for(let i=0,h=dt/n;i<n;i++){o.offV+=(w*w*((scared?1.95:line)-o.off)-2*w*o.offV)*h;o.offV=Math.max(-3.8,Math.min(3.8,o.offV));o.off+=o.offV*h;}
+        o.x=laneX(o.lane,o.s+o.p.len/2)+out*o.off;
+        const face=Math.atan2(out*o.offV,Math.sign(o.v||1)*1.25);   // смотрит туда, куда бежит
+        o.obj.rotation.y+=Math.atan2(Math.sin(face-o.obj.rotation.y),Math.cos(face-o.obj.rotation.y))*(1-Math.exp(-dt*9));
       }
       if(o.obj.userData.vehicle) roll(o.obj,Math.abs(o.s-before),o.stopAt!==undefined && o.stopAt-o.s<6);
     }
@@ -1173,7 +1177,7 @@ export function createTrack(scene) {
       if (o.type==='walker' && o.obj.userData.ped) {
         o.obj.visible=z>-64 && z<7;
         if(o.obj.visible){
-          const rate=Math.abs(o.k*speed);
+          const rate=Math.hypot(o.k*speed,o.offV||0);
           o.strideTime=(o.strideTime||0)+dt*rate;
           const side=THREE.MathUtils.clamp((px-o.x)/2,-1,1)*Math.sign(o.v);
           o.obj.userData.ped.street(o.strideTime,1,side,-z);

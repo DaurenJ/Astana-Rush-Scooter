@@ -1,5 +1,5 @@
 // Астанинские события на трассе:
-//  • ветер — сначала SMS «Штормовое предупреждение», потом порывы сдвигают курьера и несут пакеты и шапки;
+//  • ветер — сначала SMS «Штормовое предупреждение», потом порывы плавно сносят вбок и несут пакеты и шапки;
 //  • «Сергек» — камера над дорогой: проехал под ней на самокате — вспышка и денежный штраф;
 //  • той — свадебный кортеж (лимузин и машины с лентами) едет медленно, при обгоне из окон «шашу» — дождь монет;
 //  • голуби — стая на площади (у Байтерека и не только) взлетает, когда пробегаешь рядом.
@@ -7,6 +7,7 @@ import { t } from './i18n.js';
 import * as THREE from 'three';
 import { bake } from './bake.js';
 import { CFG, laneX, avenue, bayOffset } from './config.js';
+import { ride } from './rides.js';
 import { makeToy, TOY_HALF } from './toy.js';
 import { createChill } from './chill.js';
 import { makeSergek, makePigeon, makeAzhe } from './props.js';
@@ -58,6 +59,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     d.m.visible = true;
   }
   function updateWind(dt, c) {
+    player.st.wind = 0;
     if (wind.phase === 'off') {
       if (c.state === 'run' && c.d > wind.next && c.calm) {
         wind.phase = 'sms'; wind.t = 0;
@@ -83,18 +85,12 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
       d.m.rotation.x += d.spin.x * dt; d.m.rotation.y += d.spin.y * dt; d.m.rotation.z += d.spin.z * dt;
       if (Math.abs(d.x) > 20 || d.z > 6) resetDebris(d);
     }
-    // порыв сдвигает курьера на полосу по ветру (если есть куда)
+    // порыв давит вбок волнами: транспорт плавно сносит, рулём это выправляется; тяжёлую машину — меньше
     wind.pushT -= dt;
-    if (wind.pushT <= 0 && c.state === 'run' && c.canPush) {
-      wind.pushT = rnd(2.2, 2.9);                         // реже: 1–2 толчка за порыв
-      const lane = player.st.lane, to = lane + wind.dir;
-      // не сносит под машину: в соседней полосе впереди должно быть свободно
-      const busyTo = track.obstacles.some(o=>{
-        if(o.lane!==to || o.s+o.p.len<c.d-2)return false;
-        const closing=c.speed+(o.k!==undefined ? o.k*c.speed : o.v||0);
-        return o.s<c.d+Math.max(24,1.15*closing);
-      });
-      if (to >= (avenue.wide ? -3 : -1) && to <= 2 && !player.st.air && !busyTo) { player.act(wind.dir > 0 ? 'right' : 'left'); audio.wind(0.8); }
+    if (c.state === 'run' && c.canPush && !player.st.air) {
+      const swell = .55 + .45 * Math.sin(wind.t * 2.6 + 4.2);
+      player.st.wind = wind.dir * Math.max(0, k) * swell * (ride().road ? .62 : 1.05);
+      if (wind.pushT <= 0) { wind.pushT = 2.4; audio.wind(0.8); }
     }
     if (wind.t > 5.2) {
       wind.phase = 'off'; wind.next = c.d + rnd(1800, 2700);
