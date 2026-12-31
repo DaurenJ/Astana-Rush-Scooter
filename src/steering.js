@@ -4,7 +4,7 @@ import {avenue, laneX, CFG} from './config.js';
 import {ride, limits} from './rides.js';
 // settle — за сколько секунд догоняем палец; topSpeed — м/с вбок; punch — м/с², разгон вбок без рывка;
 // keySpeed — м/с со стрелок (всё в rides.js). AHEAD — м, насколько палец может обогнать героя.
-const AHEAD=5.5;
+const AHEAD=4.5;
 // c: {dx — ход пальца в метрах, keys, stop, speed, canCross()}
 export function steer(st,dt,c){
   if(!(dt>0))return;
@@ -52,9 +52,9 @@ export function steer(st,dt,c){
   }
   st.x=x;st.vx=v;
   // Нос смотрит туда, куда едем. Резкий рывок на скорости срывает корму: нос заносит дальше и он дольше возвращается.
-  const soft=rate=>1-Math.exp(-dt*rate), gap=st.aim-x, hot=pace>11 && (Math.abs(gap)>2.2 || Math.abs(keys && v)>7) ? 1 : 0;
+  const soft=rate=>1-Math.exp(-dt*rate), gap=st.aim-x, hot=pace>11 && (Math.abs(gap)>3.3) ? 1 : 0;
   st.slip=(st.slip||0)+(hot-(st.slip||0))*soft(hot?13:3.6);
-  st.psi=(st.psi||0)+(Math.max(-.8,Math.min(.8,Math.atan2(v,Math.max(11,pace))*(1.05+.5*st.slip)))-(st.psi||0))*soft(24-13*st.slip);
+  st.psi=(st.psi||0)+(Math.max(-.52,Math.min(.52,Math.atan2(v,Math.max(13,pace))*(.8+.45*st.slip)))-(st.psi||0))*soft(13-5*st.slip);
   st.wheel=(st.wheel||0)+(Math.max(-1,Math.min(1,gap*.7+v*.05-st.slip*Math.sign(v)*.5))-(st.wheel||0))*soft(18);
   let nearest=avenue.leftWalk;
   for(let l=nearest+1;l<=2;l++){

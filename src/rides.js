@@ -6,9 +6,9 @@
 import {avenue, laneX} from './config.js';
 const KEY='astanaScooter.ride';
 export const RIDES={
-  kick:{name:'Самокат',half:.2,front:.3,back:.3,high:1.75,low:.8,speed:1,settle:.085,topSpeed:14.5,punch:135,keySpeed:10,bank:.34,harm:52,pull:.5,hum:1},
-  moped:{name:'Скутер',half:.27,front:.6,back:.6,high:1.75,low:.95,speed:1.06,settle:.095,topSpeed:13.5,punch:115,keySpeed:9.4,bank:.44,harm:44,pull:.55,hum:.72},
-  car:{name:'Машина',half:.74,front:1.85,back:1.85,high:1.45,low:1.45,speed:1.12,settle:.108,topSpeed:12.5,punch:100,keySpeed:8.8,harm:34,pull:.6,hum:.5,road:true},
+  kick:{name:'Самокат',half:.2,front:.3,back:.3,high:1.75,low:.8,speed:1,settle:.125,topSpeed:10.5,punch:72,keySpeed:8,bank:.34,harm:52,pull:.5,hum:1},
+  moped:{name:'Скутер',half:.27,front:.6,back:.6,high:1.75,low:.95,speed:1.06,settle:.14,topSpeed:9.8,punch:62,keySpeed:7.5,bank:.44,harm:44,pull:.55,hum:.72},
+  car:{name:'Машина',half:.74,front:1.85,back:1.85,high:1.45,low:1.45,speed:1.12,settle:.16,topSpeed:9,punch:52,keySpeed:7,harm:34,pull:.6,hum:.5,road:true},
 };
 let id='kick';
 try{const v=new URLSearchParams(location.search).get('ride')||localStorage.getItem(KEY);if(v in RIDES)id=v;}catch{/* приватный режим */}

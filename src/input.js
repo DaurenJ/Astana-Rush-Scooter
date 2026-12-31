@@ -18,7 +18,7 @@ export function createInput(el, onDouble = () => {}) {
   let drag=0, px0=0, py0=0, steering=false;
   let scale=1, fresh=false, cancelled=false, axisY=false, verticalX=0, verticalY=0;
   // Ход пальца всегда даёт один и тот же сдвиг: ширина экрана — GAIN метров, в начале и в конце жеста.
-  const GAIN=14;
+  const GAIN=11;
   function dragBy(delta){
     drag+=delta/scale*GAIN/SWIPE[sense];
   }

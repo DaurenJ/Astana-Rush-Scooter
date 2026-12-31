@@ -1538,7 +1538,7 @@ function updateCamera(dt) {
   camera.lookAt(camX * THREE.MathUtils.lerp(0.6+0.4*centerView,1,chaseK) + (1-chaseK)*(avenue.yard ? avenue.yardCenter * 0.4 : avenue.wide ? avenue.center * 0.4 : 0), CFG.camLookHeight + camGround + jumpY * (0.25 + 0.47 * camFly), -CFG.camLookAhead - onRoof * 3);
   camera.rotateX(THREE.MathUtils.degToRad(CFG.camTilt));
   if(bankView)camera.rotateZ(-bankView*.013);
-  if(Math.abs(camYaw)>.001)camera.rotateOnWorldAxis(UP,-camYaw*.34);
+  if(Math.abs(camYaw)>.001)camera.rotateOnWorldAxis(UP,-camYaw*.24);
   if (turnYaw) camera.rotateOnWorldAxis(UP, turnYaw);       // поворот в боковую улицу
   player.object.rotation.y = turnYaw * 0.7;
   const turning=dv.phase==='corner';
