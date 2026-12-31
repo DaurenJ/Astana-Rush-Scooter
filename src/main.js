@@ -264,7 +264,7 @@ player.setOutfit(outfitById(progress.outfit));   // образ из гардер
 const input = createInput(root, () => {});
 // вождение: gasK — доля обычной скорости (газ сам, удар сбрасывает), health — целость транспорта, %
 const drive = createDrive(root);
-let walkK = 1, overtook = 0, brakeOn = false, pedals = null, cruise = 0;            // педали машины; cruise — с какой скоростью ехали бы на полном газу (по ней едет поток)
+let walkK = 1, overtook = 0, pedals = null, cruise = 0;            // педали машины; cruise — с какой скоростью ехали бы на полном газу (по ней едет поток)
 let feltLane = null, feltAir = false, gasK = 1, health = 100, skidT = 0, scrapeT = 0, gasView = 0, skid = null;
 const delivery = createDelivery(scene);
 const inspector = createInspector(scene);
@@ -1428,7 +1428,7 @@ function resetRun() {
   world.refresh(0);
   input.clear();
   state = 'run'; deadT = 0; runT = 0; speed = CFG.speedStart;
-  gasK = .9; health = 100; camYaw = 0;  skid?.reset();
+  gasK = ride().road ? .22 : .9; drive.reset(); health = 100; camYaw = 0;  skid?.reset();
   timeLeft = CFG.timeStart; endReason = 'crash';
   audio.click(); audio.music('run');
   Object.assign(dv, { left: false, switched: false, k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, earned: 0, taught: false });
@@ -1806,7 +1806,7 @@ function crash(hit,side){
     if(health<=0){health=0;return hit;}
     ghostT=side?.3:.12;
     if(side){gasK*=.96;player.shove(hit,1.5);hit.x+=dir*.2;}
-    else{gasK*=Math.min(1,Math.max(.12,(hit.vs||0)/Math.max(1,speed)));track.bump(hit,st.distance+R.front+.08);}
+    else{gasK*=Math.min(1,Math.max(.12,(hit.vs||0)/Math.max(1,speed)));track.bump(hit,st.distance+R.front+.08);drive.match(gasK);}
     collisionFeedback({kind:'side',force:side?.55:.35+closing*.05,shake:.2,buzz:22});
     return null;
   }
@@ -1849,7 +1849,7 @@ function step(real) {
   for(let a; !locked && (a=input.next(player.st));){
     const was = { air: player.st.air && player.st.edgeTime<=0, slide: player.st.slideT > 0, lane: player.st.lane };
     if(railInput(a))continue;
-    if(a==='left'||a==='right')continue;
+    if(a==='left'||a==='right'||ride().road)continue;
     player.act(a);
     if (!was.air && player.st.air) {
       if (!player.st.superJump) audio.jump();
@@ -1866,8 +1866,8 @@ function step(real) {
   }
   const wheel=input.wheel();
   drive.show(state==='run');
-  pedals=state==='run' && ride().road && !railUntil ? drive.read(real,gasK<.35) : null;
-  if(pedals?.turn)wheel.keys=pedals.turn;
+  pedals=state==='run' && ride().road && !railUntil ? drive.read(real,speed) : null;
+  if(pedals){wheel.dx=0;if(pedals.turn)wheel.keys=pedals.turn;}      // у машины палец по дороге — это скорость, а не руль
   if(!locked && !railUntil && player.st.stumbleT<=0){
     player.st.control={...wheel,canCross:()=>lrt.crossingClear(player.st.distance,player.st.distance+(speed+1)*.23) && world.medianClear(speed*.11)};
     if(wheel.start)feel('grab');
@@ -1901,13 +1901,10 @@ function step(real) {
       ? THREE.MathUtils.clamp((deliveryS(dv.k) - player.st.distance - 4) / 18, 0, 1) : 1;
     {
       const R=ride(), want=railUntil?1:1.1, rate=want<gasK?.4:R.pull;
-      player.st.night=weather.night;player.st.braking=pedals?pedals.brake:gasK<.62;
+      player.st.night=weather.night;player.st.braking=pedals?gasK>pedals.target+.03:gasK<.62;
       // у прилавка машина тормозит и трогается сама
       if(!pedals || dv.phase==='hand' || dv.phase==='corner')gasK+=Math.sign(want-gasK)*Math.min(Math.abs(want-gasK),rate*dt);
-      else if(pedals.brake){if(gasK>.55 && !brakeOn)feel('slip');gasK=Math.max(0,gasK-dt*1.25);}
-      else if(pedals.gas)gasK+=Math.sign(want-gasK)*Math.min(Math.abs(want-gasK),rate*dt);
-      else gasK=Math.max(0,gasK-dt*.2);              // отпустил газ — катится и плавно встаёт
-      brakeOn=!!pedals?.brake;
+      else{const gap=pedals.target-gasK;gasK+=Math.sign(gap)*Math.min(Math.abs(gap),(gap>0?R.pull:1.25)*dt);}
       if(health<100)health=Math.min(100,health+dt*(CFG.timer?1.1:.5));    // без часов опасны только удары, поэтому сама чинится медленнее
     }
     // по тротуару машина ползёт: объехать всю пробку там не выйдет

@@ -500,7 +500,7 @@ export function createPlayer(scene) {
   let blinkLeft=0;
   function setOutfit(o,blink=false) {
     blinkLeft=blink && hero ? .065 : 0;
-    if(hero)hero.holder.visible=!blinkLeft;
+    if(hero)hero.holder.visible=!blinkLeft && !inCar();
     outfit = o;
     applyOutfit(outfitRig, o.id === "courier" ? jersey : o);
     garment?.wear(o.id, !!o.hat);
@@ -1269,7 +1269,7 @@ export function createPlayer(scene) {
   function updateAll(dt, speed, objects, wind) {
     if(blinkLeft>0){
       blinkLeft=Math.max(0,blinkLeft-dt);
-      if(!blinkLeft && hero)hero.holder.visible=true;
+      if(!blinkLeft && hero && !inCar())hero.holder.visible=true;
     }
     if(contact){
       contact.age+=dt;

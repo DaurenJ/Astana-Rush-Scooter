@@ -1,4 +1,4 @@
-// Целость транспорта — полоска внизу. У машины кнопки: слева повороты, справа тормоз и газ. Самокат и скутер ведём пальцем (input.js).
+// Целость транспорта — полоска внизу. У машины стрелка влево слева и вправо справа, скорость — свайпами вверх и вниз: выбранную держит сама. Самокат и скутер ведём пальцем (input.js).
 import * as THREE from 'three';
 import { ride } from './rides.js';
 import { t } from './i18n.js';
@@ -13,53 +13,89 @@ const css = `
 #ovt.up {animation:ovtUp .3s} @keyframes ovtUp {40% {transform:scale(1.22);background:#1c9c63}}
 #game:has(#padL.on) #ctlHint {display:none}
 #pause:not([hidden])~#drive,#pause:not([hidden])~.pad {display:none}
-.pad {position:absolute;bottom:calc(30px + env(safe-area-inset-bottom,0px));z-index:2;display:none;gap:10px;align-items:flex-end;touch-action:none;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.pad.on {display:flex} #padL {left:max(12px,env(safe-area-inset-left,0px))} #padR {right:max(12px,env(safe-area-inset-right,0px))}
-.pad::before {content:'';position:absolute;inset:-26px -12px -30px}
-.pad>b {position:relative;display:grid;place-items:center;align-content:center;gap:3px;box-sizing:border-box;width:72px;height:76px;border-radius:20px;border:2px solid #ffffff66;background:#0b2036a8;color:#fff;font:800 11px/1 system-ui,sans-serif;letter-spacing:.3px;transition:transform .07s,background .07s;pointer-events:none}
-.pad svg {width:36px;height:36px;fill:none;stroke:currentColor;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
-.pad>.gas {height:104px;background:#0f7a4cb8;border-color:#8dffc8a0} .pad>.brk {width:66px;background:#8c1f22b0;border-color:#ffb3a8a0}
-.pad>b.down {transform:translateY(4px) scale(.95);background:#ffc62ee6;color:#0b2036;border-color:#fff} .pad>.gas.down {background:#2fd98cf0} .pad>.brk.down {background:#ff5244f0;color:#fff}
-.pad>.gas.ask {animation:padAsk .8s infinite alternate} @keyframes padAsk {to {box-shadow:0 0 0 7px #43ffb066;transform:scale(1.05)}}
-#game.wide .pad {bottom:calc(14px + env(safe-area-inset-bottom,0px))} #game.wide .pad>b {width:84px;height:80px} #game.wide .pad>.gas {height:108px} #game.wide .pad>.brk {width:78px}
+.pad {position:absolute;bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:2;display:none;touch-action:none;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.pad.on {display:block} #padL {left:max(12px,env(safe-area-inset-left,0px))} #padR {right:max(12px,env(safe-area-inset-right,0px))}
+.pad::before {content:'';position:absolute;inset:-34px -26px -24px}
+.pad>b {position:relative;display:grid;place-items:center;box-sizing:border-box;width:98px;height:98px;border-radius:26px;border:2px solid #ffffff66;background:#0b2036a0;color:#fff;transition:transform .07s,background .07s;pointer-events:none}
+.pad svg {width:50px;height:50px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.pad.down>b {transform:translateY(4px) scale(.95);background:#ffc62ee6;color:#0b2036;border-color:#fff}
 #game.wide #padL {left:max(20px,env(safe-area-inset-left,0px))} #game.wide #padR {right:max(20px,env(safe-area-inset-right,0px))}
-@media (max-width:350px) {#game:not(.wide) .pad>b {width:60px} #game:not(.wide) .pad>.brk {width:56px}}
+#gear {position:absolute;z-index:1;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(150px + env(safe-area-inset-bottom,0px));display:none;width:62px;padding:7px 6px 6px;border-radius:14px;background:#0b2036b8;color:#fff;text-align:center;font:900 21px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
+#gear.on {display:block} #gear small {display:block;font-size:10px;font-weight:700;opacity:.8;margin-top:2px}
+#gear div {display:flex;flex-direction:column-reverse;gap:3px;margin-bottom:6px} #gear div i {height:7px;border-radius:4px;background:#ffffff2e;transition:background .12s}
+#gear div i.lit {background:#43d68c} #gear div i.lit:nth-child(n+5) {background:#ffc22e} #gear div i.lit:nth-child(6) {background:#ff5a3c}
+#gear.pop {animation:gearPop .22s} @keyframes gearPop {45% {transform:scale(1.14)}}
+#game.wide #gear {right:max(24px,env(safe-area-inset-right,0px));bottom:calc(138px + env(safe-area-inset-bottom,0px))}
+#gearTip {position:absolute;z-index:2;left:50%;top:27%;transform:translateX(-50%);display:none;padding:12px 18px;border-radius:16px;background:#0b2036e0;color:#fff;font:800 17px/1.35 system-ui,sans-serif;text-align:center;white-space:nowrap;pointer-events:none}
+#gearTip.on {display:block} #gearTip b {display:block;font-size:30px;line-height:1;color:#43d68c;animation:gearUp .8s infinite alternate} @keyframes gearUp {to {transform:translateY(-9px)}}
+#pause:not([hidden])~#gear,#pause:not([hidden])~#gearTip {display:none}
 `;
 export function createDrive(root) {
   const style = document.createElement('style'); style.textContent = css; document.head.appendChild(style);
   const box = document.createElement('div'); box.id = 'drive'; box.innerHTML = '<i></i>'; root.appendChild(box);
-  const bar = box.firstChild; let on = false, hp = -1, pads = false, idle = 0;
-  // Площадка из двух кнопок: палец можно не отрывать, а перевести с одной на другую. Каждую держит свой палец.
-  const held = {}, keys = new Set();
-  function pad(id, items) {
-    const el = document.createElement('div'); el.id = id; el.className = 'pad';
-    el.innerHTML = items.map(([k, cls, svg, name]) => `<b class="${cls}" data-k="${k}"><svg viewBox="0 0 24 24">${svg}</svg>${name ? `<span>${t(name)}</span>` : ''}</b>`).join('');
-    root.appendChild(el);
-    const [a, b] = el.children; let finger = null;
-    const set = k => { for (const e of [a, b]) { const v = e.dataset.k === k; if (v && !held[e.dataset.k]) feel('grab'); held[e.dataset.k] = v; e.classList.toggle('down', v); } };
-    const at = e => { const p = a.getBoundingClientRect(), q = b.getBoundingClientRect(); return e.clientX < (p.right + q.left) / 2 ? a.dataset.k : b.dataset.k; };
-    el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (finger !== null || e.button) return; finger = e.pointerId; try { el.setPointerCapture(finger); } catch { /* */ } set(at(e)); });
-    el.addEventListener('pointermove', e => { if (e.pointerId === finger) set(at(e)); });
-    const up = e => { if (e.pointerId === finger) { finger = null; set(''); } };
-    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, up);
-    return { el, free() { finger = null; set(''); } };
+  const bar = box.firstChild; let on = false, hp = -1, pads = false;
+  const held = {};
+  // ---------- скорость: ступени 0…6, свайп вверх +1, вниз −1; машина сама держит выбранную ----------
+  const STEP = [0, .2, .38, .56, .76, 1, 1.3], FLICK = 26, HOLD = 320, REPEAT = 170;
+  let gear = 1, swipes = 0, still = 0, shown = -1;
+  const meter = document.createElement('div'); meter.id = 'gear'; meter.innerHTML = '<div>' + '<i></i>'.repeat(6) + '</div><span>0</span><small></small>'; root.appendChild(meter);
+  const tip = document.createElement('div'); tip.id = 'gearTip'; root.appendChild(tip);
+  const lamps = meter.firstChild.children, digits = meter.children[1];
+  function shift(n, own = true) {
+    const g = Math.max(0, Math.min(6, gear + n)); if (own) swipes++;
+    if (g === gear) return; gear = g; if (own) feel(n > 0 ? 'line' : 'slip');
+    for (let i = 0; i < 6; i++) lamps[i].classList.toggle('lit', i < gear);
+    meter.classList.remove('pop'); void meter.offsetWidth; meter.classList.add('pop');
   }
-  const left = pad('padL', [['left', '', '<path d="M15 4 7 12l8 8"/>', ''], ['right', '', '<path d="m9 4 8 8-8 8"/>', '']]);
-  const right = pad('padR', [['brake', 'brk', '<circle cx="12" cy="12" r="8.500"/><path d="M8.500 12h7"/>', 'Тормоз'], ['gas', 'gas', '<path d="M12 20V5M5.500 11 12 4.500l6.500 6.500"/>', 'Газ']]);
-  const gasEl = right.el.lastChild, free = () => { left.free(); right.free(); keys.clear(); };
-  const KEYS = { ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Space: 'brake' };
-  addEventListener('keydown', e => { if (KEYS[e.code]) keys.add(KEYS[e.code]); });
-  addEventListener('keyup', e => { if (KEYS[e.code]) keys.delete(KEYS[e.code]); });
+  // Один свайп — одна ступень. Не отпускаешь палец после свайпа — ступени идут дальше сами (вниз — до остановки).
+  const fingers = new Map();
+  const press = e => fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, dir: 0, timer: 0 });
+  const lift = e => { const f = fingers.get(e.pointerId); if (f) { clearInterval(f.timer); clearTimeout(f.timer); fingers.delete(e.pointerId); } };
+  function drag(e) {                                   // true — это свайп скорости, а не удержание стрелки
+    const f = fingers.get(e.pointerId); if (!f) return false;
+    const dx = e.clientX - f.x, dy = e.clientY - f.y, dir = dy < 0 ? 1 : -1;
+    if (f.dir) {                                       // повёл обратно не отрывая — новый свайп
+      if (dir === f.dir) { f.x = e.clientX; f.y = e.clientY; return true; }
+      if (Math.abs(dy) < FLICK) return true;
+    } else if (Math.abs(dy) < FLICK || Math.abs(dy) < Math.abs(dx) * 1.2) return false;
+    f.x = e.clientX; f.y = e.clientY; f.dir = dir; shift(dir);
+    clearTimeout(f.timer); f.timer = setTimeout(() => { f.timer = setInterval(() => shift(dir), REPEAT); }, HOLD);
+    return true;
+  }
+  const drop = () => { for (const f of fingers.values()) { clearTimeout(f.timer); clearInterval(f.timer); } fingers.clear(); };
+  lamps[0].classList.add('lit');
+  root.addEventListener('pointerdown', e => { if (pads && !e.button && !e.target.closest('button,input,textarea,select,a')) press(e); });
+  root.addEventListener('pointermove', drag);
+  for (const n of ['pointerup', 'pointercancel']) { root.addEventListener(n, lift); addEventListener(n, lift); }
+
+  function pad(id, k, path) {
+    const el = document.createElement('div'); el.id = id; el.className = 'pad'; el.innerHTML = `<b><svg viewBox="0 0 24 24"><path d="${path}"/></svg></b>`; root.appendChild(el);
+    let finger = null; const set = v => { if (v && !held[k]) feel('grab'); held[k] = v; el.classList.toggle('down', v); };
+    el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (finger !== null || e.button) return; finger = e.pointerId; try { el.setPointerCapture(finger); } catch { /* */ } press(e); set(true); });
+    el.addEventListener('pointermove', e => { e.stopPropagation(); if (e.pointerId === finger && drag(e)) set(false); });   // свайп можно начать и со стрелки
+    const up = e => { if (e.pointerId === finger) { finger = null; lift(e); set(false); } };
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, up);
+    return { el, free() { finger = null; set(false); } };
+  }
+  const left = pad('padL', 'left', 'M15.500 4 7.500 12l8 8'), right = pad('padR', 'right', 'm8.500 4 8 8-8 8');
+  const free = () => { left.free(); right.free(); drop(); };
+  const KEYS = { ArrowUp: 1, KeyW: 1, ArrowDown: -1, KeyS: -1 };
+  addEventListener('keydown', e => { if (!pads || e.target.closest?.('input,textarea')) return; if (KEYS[e.code]) shift(KEYS[e.code]); else if (e.code === 'Space') shift(-6); });
   addEventListener('blur', free);
   return {
-    // что нажато; зовём каждый кадр езды на машине
-    read(dt, slow) {
-      const gas = !!held.gas || keys.has('gas'), brake = !!held.brake || keys.has('brake');
-      idle = gas || brake ? 0 : idle + dt; gasEl.classList.toggle('ask', !gas && (slow || idle > 2.5));
-      return { gas: gas && !brake, brake, turn: (held.right ? 1 : 0) - (held.left ? 1 : 0) };
+    // что выбрано; зовём каждый кадр езды на машине. target — доля полного хода
+    read(dt, speed) {
+      still = gear ? 0 : still + dt; const v = Math.round(speed * 3.6);
+      if (v !== shown) { shown = v; digits.textContent = v; }
+      tip.classList.toggle('on', swipes < 3 || still > 3);
+      return { target: STEP[gear] * 1.1, turn: (held.right ? 1 : 0) - (held.left ? 1 : 0) };
     },
     hold(k, v) { held[k] = v; },
-    show(v) { const p = v && !!ride().road; if (p !== pads) { pads = p; left.el.classList.toggle('on', p); right.el.classList.toggle('on', p); free(); idle = 9; } if (v === on) return; on = v; box.classList.toggle('on', v); root.classList.toggle('driving', v); },
+    get gear() { return gear; }, set gear(v) { shift(v - gear, false); },
+    // уткнулись в машину: держим её скорость, а не долбим бампер
+    match(k) { let g = 0; while (g < 6 && STEP[g + 1] * 1.1 <= k + .04) g++; if (g < gear) shift(g - gear, false); },
+    reset() { gear = 0; shift(1, false); still = 0; },
+    show(v) { const p = v && !!ride().road; if (p !== pads) { pads = p; left.el.classList.toggle('on', p); right.el.classList.toggle('on', p); meter.classList.toggle('on', p); if (!p) tip.classList.remove('on'); else { tip.innerHTML = '<b>↑</b>' + t('Свайп вверх — быстрее') + '<br>' + t('вниз — медленнее'); meter.lastChild.textContent = t('км/ч'); } free(); } if (v === on) return; on = v; box.classList.toggle('on', v); root.classList.toggle('driving', v); },
     draw(health) { const h = Math.max(0, Math.round(health)); if (h !== hp) { hp = h; bar.style.transform = `scaleX(${h / 100})`; bar.style.background = h > 55 ? '#43d68c' : h > 28 ? '#ffc22e' : '#ff4d40'; } },
   };
 }
