@@ -57,7 +57,7 @@ const TWO = {
     { who: 'apa', say: [
       ['Балам, мен Астанаға шықтым! Пойыз жақында келеді.', 'Сынок, я еду в Астану! Поезд скоро прибудет.', 'Son, I’m on my way to Astana! The train arrives soon.'],
       ['Вокзалдан күтіп алшы, адасып қалмайын.', 'Встреть меня на вокзале, а то заблужусь.', 'Meet me at the station so I don’t get lost.']],
-      after: 'mum', goal: ['dash', 900, 70], task: ['Пойызға үлгер · 70 секундта 900 м', 'Успей к поезду · 900 м за 70 секунд', 'Catch the train · 900 m in 70 seconds'], pay: 5000,
+      after: 'mum', goal: ['best', 900], task: ['Вокзалға жет · бір сапарда 900 м', 'Доберись до вокзала · 900 м за забег', 'Get to the station · 900 m in one run'], pay: 5000,
       done: ['Балам! Қалай өсіп кеткенсің! Үлгердің ғой.', 'Сынок! Как же ты вырос! Успел всё-таки.', 'Son! How you’ve grown! You made it.'] },
     { who: 'mum', say: [
       ['Бәйтеректі тек теледидардан көрдім. Қаланы көрсетші!', 'Байтерек я видела только по телевизору. Покажи мне город!', 'I’ve only seen Baiterek on TV. Show me the city!']],

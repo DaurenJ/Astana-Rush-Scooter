@@ -345,3 +345,10 @@ html[lang="en"] #game #place b {font-size:clamp(19px,6cqw,27px);line-height:1.1;
 #game #ridePick button[aria-pressed=true] {background:#eafcf9;color:#075a63;box-shadow:0 2px 8px #00203355}
 #game #ridePick .l2 {display:none}
 #ctlHint .a[hidden] {display:none}
+
+/* отсчёт времени убран: на его месте обгоны или скорость */
+#game.notime #clockRail,#game.notime #ovt {display:none!important}
+#game.notime #runBar #timer {display:flex;align-items:center;justify-content:center;font-size:clamp(17px,5.2cqw,25px);white-space:nowrap}
+#game.notime #runBar #timer::before {content:none}
+#game.notime.calmRun #runBar #timer {visibility:visible}
+#game.notime #runBar #timer.up {animation:ovtUp .3s}

@@ -644,9 +644,11 @@ function replay(node,cls){
 }
 const notices=createNotices(hud.bonus,replay);
 // обычное сообщение ждёт очереди; warn — показать сразу: от него зависит, что делать прямо сейчас
-function showBonus(text, bad = false, key = '') { notices.push(text,{bad,key}); }
+function showBonus(text, bad = false, key = '') { text=noTime(text); if(text)notices.push(text,{bad,key}); }
+// часов нет — «+5 с» в сообщениях ни к чему
+const noTime = text => CFG.timer ? text : text.replace(/\s*·?\s*[+−]\s?\d+\s(?:с|s)(?!\p{L})/gu,'').replace(/^\s*·\s*/,'').trim();
 // мелкая прибыль: сумма и так видна наверху, поэтому говорим о ней только первые два раза
-function showSmall(text) { notices.push(text,{once:true}); }
+function showSmall(text) { notices.push(noTime(text),{once:true}); }
 // Подсказка-обучение: каждую показываем не больше max раз за всё время, потом игрок уже знает.
 let tipCount={};
 try { tipCount=JSON.parse(localStorage.getItem('astanaScooter.tips'))||{}; } catch { /* */ }
@@ -662,6 +664,7 @@ function warn(text) { notices.push(text,{now:true}); }
 const cue=hud.dvHint, cueArrow=cue.querySelector('b'), cueText=cue.querySelector('span');
 const cueMeters=cue.querySelector('strong'), cueBar=cue.querySelector('i');
 const clockBar=$('clockRail').firstElementChild;
+root.classList.toggle('notime',!CFG.timer);
 let displaySeconds=-1;
 // Азарт: проскочил в последний миг мимо машины или приземлил трюк — деньги и серия до ×5.
 // Ускорение по двойному нажатию: без перезарядки. Нажал ещё раз на бегу — отсчёт начинается заново.
@@ -859,7 +862,7 @@ function updateDelivery(dt) {
         const miss=lesson?0:mistakePenalty(CFG.missPenalty,d);
         timeLeft = Math.max(0.5, timeLeft - miss);
         if(!lesson)missOrder();   // опоздание — клиент платит меньше
-        lesson ? showBonus(t(ride().road?'Мимо! В следующий раз встань в правый ряд':'Мимо! В следующий раз встань на тротуар'), true) : showBonus('−' + miss + ' ' + t('с'), true);
+        lesson || !CFG.timer ? showBonus(t(ride().road?'Мимо! В следующий раз встань в правый ряд':'Мимо! В следующий раз встань на тротуар'), true) : showBonus('−' + miss + ' ' + t('с'), true);
         audio.bonk();
         updateEarn();
         delivery.miss();
@@ -925,7 +928,7 @@ function updateDelivery(dt) {
       assignOrder(dv.k-1);updateEarn();
     }
     if(dv.tier!=='normal' && state==='run'){
-      const detail=dv.tier==='vip' ? t('VIP ×2 · +5 с') : t('Срочно +50% · {0} с',Math.ceil(dv.remaining));
+      const detail=dv.tier==='vip' ? noTime(t('VIP ×2 · +5 с')) : t('Срочно +50% · {0} с',Math.ceil(dv.remaining));
       tip('tier-'+dv.tier,dv.item.icon+' '+t(dv.item.name)+' · '+detail,3);
     }
     dv.left = !ride().road && Math.random()<.5;
@@ -966,6 +969,12 @@ function activateJumpBoost(duration, kind = 'energy', drinkMap) {
   return Math.ceil(player.st.energy);
 }
 function collectBaursak(fromGrandma = false) {
+  if(!CFG.timer){                                      // без часов бауырсақ чинит транспорт
+    health=Math.min(100,health+25);energyFx.pickup('baursak');audio.coin(8);
+    warn(t(fromGrandma ? 'Әже: Бауырсақ! Ремонт +25%' : 'Бауырсақ! Ремонт +25%'));
+    missionDone(progress.report('baursak', 1));
+    return;
+  }
   const seconds = slowTime.start(BAURSAK_TIME);
   energyFx.pickup('baursak'); powerHud(); audio.slowOn();
   audio.coin(8);
@@ -1016,6 +1025,7 @@ function updateInspector(dt) {
   if (ev === 'dash') tip('dash',t('Рывок! Смени полосу или прыгни'),3);
   if (ev === 'caught' && state === 'run') {
     const penalty=mistakePenalty(FINE,d,8);
+    if(!CFG.timer)health=Math.max(5,health-10);
     timeLeft = Math.max(0.5, timeLeft - penalty);
     player.stumble();
     audio.whistle(); audio.bonk();
@@ -1051,6 +1061,7 @@ function updateBully(dt) {
   }
   if (ev === 'shove') {
     const penalty = mistakePenalty(2, d, 5);
+    if(!CFG.timer)health=Math.max(5,health-6);
     timeLeft = Math.max(.5, timeLeft - penalty);
     
     player.forceLane(bully.st.to); player.stumble();
@@ -1114,7 +1125,7 @@ function assignOrder(k) {
   const n=k+1;
   const choices=cargo.filter(item=>item!==dv.item && !(k<0 && (rivalDemo||firstVenue) && item.name==='Посылка'));
   dv.item=(k<0&&lockerDemo)||n>=dv.nextLocker?cargo[3]:choices[Math.floor(Math.random()*choices.length)];
-  dv.tier=k<0?'normal':['normal','express','vip','normal','express'][Math.floor(Math.random()*5)];
+  dv.tier=k<0?'normal':(CFG.timer?['normal','express','vip','normal','express']:['normal','normal','vip','normal','normal'])[Math.floor(Math.random()*5)];
   dv.base=orderPrice(k);
   dv.remaining=0;
   if(dv.tier==='express'){
@@ -1196,12 +1207,12 @@ function causeText() {
   if (endReason === 'time') return th('Доставляй заказы: каждый даёт время');
   if (endReason !== 'crash' || !killer) return '';
   const p = killer.p || {}, name = HIT_NAMES[killer.type];
-  const how = p.y0 > .5 ? '↓ проскользни' : p.block || p.y1 > 1.3 ? '← → обойди' : '↑ перепрыгни';
+  const how = ride().road ? '← → обойди' : p.y0 > .5 ? '↓ проскользни' : p.block || p.y1 > 1.3 ? '← → обойди' : '↑ перепрыгни';
   return `<b>${th(name || 'препятствие')}</b><em>${th(how)}</em>`;
 }
 // Ближайшая покупка: сколько осталось. Нажатие открывает магазин.
 function showNextBuy() {
-  const list = Object.entries(UPGRADES).filter(([id]) => CFG.coins || id !== 'cashback').map(([id, u]) => ({ name: u.name, icon: u.icon, cost: progress.nextPrice(id) })).filter(x => x.cost !== null)
+  const list = Object.entries(UPGRADES).filter(([id]) => (CFG.coins || id !== 'cashback') && (CFG.timer || id !== 'baursak')).map(([id, u]) => ({ name: u.name, icon: u.icon, cost: progress.nextPrice(id) })).filter(x => x.cost !== null)
     .concat(OUTFITS.filter(o => o.price && !progress.owns(o.id)).map(o => ({ name: o.name, icon: '👕', cost: o.price }))).sort((a, b) => a.cost - b.cost);
   const x = list[0], box = $('oNext');
   box.hidden = !x; if (!x) return;
@@ -1394,7 +1405,7 @@ function lessonStep() {
   if (calmRun && deliveryS(0) - player.st.distance < 260) { setCalm(false); timeLeft = CFG.timeStart; lastTick = -1; }
   if (rookie.runs < 2 && dv.k === 0 && dv.phase === 'approach' && !dv.taught) {
     dv.taught = true;
-    warn(t('Заказ! Встань на тротуар {0} — получишь деньги и время', dv.left ? '←' : '→'));
+    warn(t('Заказ! Встань на тротуар {0} — получишь деньги', dv.left ? '←' : '→'));
   }
 }
 let storySkip = false;
@@ -1437,7 +1448,7 @@ function resetRun() {
   guard = 1; updateGuard(); player.object.visible = true;
   player.st.energy = 0; energyFx.reset(); slowTime.reset();
   $('delivBox').classList.remove('has');
-  hud.deliv.textContent = 0; overtook = 0; walkK = 1; $('ovt').textContent = '🚗 0';
+  hud.deliv.textContent = 0; overtook = 0; walkK = 1; 
 }
 $('again').addEventListener('click', restart);
 let lastResult = null;
@@ -1897,7 +1908,7 @@ function step(real) {
       else if(pedals.gas)gasK+=Math.sign(want-gasK)*Math.min(Math.abs(want-gasK),rate*dt);
       else gasK=Math.max(0,gasK-dt*.2);              // отпустил газ — катится и плавно встаёт
       brakeOn=!!pedals?.brake;
-      if(health<100)health=Math.min(100,health+dt*1.1);
+      if(health<100)health=Math.min(100,health+dt*(CFG.timer?1.1:.5));    // без часов опасны только удары, поэтому сама чинится медленнее
     }
     // по тротуару машина ползёт: объехать всю пробку там не выйдет
     const kerb=ride().road && (player.st.x>CFG.roadHalf+.1 || player.st.x<avenue.left-.1);
@@ -1939,7 +1950,7 @@ function step(real) {
     }
     if (guard < 1) { guard = Math.min(1, guard + dt / guardRecoveryTime(GUARD_TIME,player.st.distance)); updateGuard(); }
     if (tut.active) { if (tut.update(dt, player.st)) audio.coin(10); }
-    else if(!calmRun && dv.phase!=='hand' && dv.phase!=='corner') timeLeft -= clockDt - (CFG.coins ? 0 : speed * dt * CFG.roadTime);
+    else if(CFG.timer && !calmRun && dv.phase!=='hand' && dv.phase!=='corner') timeLeft -= clockDt - (CFG.coins ? 0 : speed * dt * CFG.roadTime);
     lessonStep();
     if (timeLeft <= 0) { timeLeft = 0; state = 'dead'; endReason = 'time'; deadT = 0; player.st.tired = true; audio.timeUp(); }
     // мало времени — тикает каждую секунду
@@ -2027,11 +2038,11 @@ function step(real) {
   shake = Math.max(shake, railway.update(dt, { d: player.st.distance, speed, state, busy: avenue.wide || events.busy() || !!railUntil || dv.phase !== 'idle' }));
   if(state==='run'){
     const n=ride().road?track.passed-overtook:0;
-    if(n>0){overtook+=n;timeLeft+=n*CFG.passTime;const e=$('ovt');e.textContent='🚗 '+overtook;e.classList.remove('up');void e.offsetWidth;e.classList.add('up');}
+    if(n>0){overtook+=n;timeLeft+=n*CFG.passTime;const e=$(CFG.timer?'ovt':'timer');e.textContent='🚗 '+overtook;e.classList.remove('up');void e.offsetWidth;e.classList.add('up');}
     if(ride().road)for(const c of track.clogs){
       const d=player.st.distance;
       if(!c.told && d>c.from-75){c.told=true;if(d<c.to)warn(t('🚧 Затор! Ищи окно между машинами'));}
-      if(!c.done && d>c.to){c.done=true;timeLeft+=CFG.clogTime;audio.coin(8);showBonus(t('Пробка пройдена! +{0} с',CFG.clogTime));}
+      if(!c.done && d>c.to){c.done=true;timeLeft+=CFG.clogTime;audio.coin(8);health=Math.min(100,health+15);showBonus(CFG.timer?t('Пробка пройдена! +{0} с',CFG.clogTime):t('Пробка пройдена! Ремонт +15%'));}
     }
   }
   track.cruise = state === 'run' ? cruise : 0;
@@ -2142,7 +2153,7 @@ function step(real) {
         // новогодний подарок: деньги, время или бонус
         const r = Math.random();
         audio.coin(12); audio.delivery();
-        if (r < 0.55) {
+        if (r < 0.55 || !CFG.timer && r < 0.8) {
           const sum = [2000, 3000, 5000, 7500, 10000][(Math.random() * 5) | 0];
           dv.earned += sum; updateEarn(true);
           showBonus(t('🎁 Сыйлық! +{0}', money(sum)));
@@ -2367,12 +2378,15 @@ function renderFrame(now) {
     hud.earn.textContent = runSum();
   }
   const sec = Math.ceil(timeLeft);
-  if(displaySeconds!==sec){
+  if(!CFG.timer){                                      // на месте часов: обгоны у машины, скорость у остальных
+    const text=ride().road ? '🚗 '+overtook : Math.round(speed*3.6/3)*3+' '+t('км/ч');
+    if(displaySeconds!==text){displaySeconds=text;hud.timer.textContent=text;}
+  }else if(displaySeconds!==sec){
     displaySeconds=sec;
     hud.timer.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
     clockBar.style.transform='scaleX('+Math.min(1,sec/CFG.timeStart)+')';
   }
-  hud.timer.classList.toggle('low', timeLeft < 10 && state === 'run');
+  hud.timer.classList.toggle('low', CFG.timer && timeLeft < 10 && state === 'run');
   // название места, мимо которого бежим
   if (placeLabel !== shownLabel) {
     shownLabel = placeLabel;

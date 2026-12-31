@@ -78,7 +78,7 @@ const weeklyGoals = [
   ['express','Срочные доставки вовремя',4,15000],
   ['vip','Выполни VIP-заказы',2,15000],
   ['chain','Доставь подряд за забег',3,10000]
-];
+].filter(([key])=>CFG.timer||key!=='express');
 const weeklyExtra=18000;
 function currentWeek(){
   const id=weekId();
@@ -109,7 +109,7 @@ const medals=[
   ['🔥','Без промаха','chain',6],
   ['🏃','Марафонец','meters',42195],
   ['🏙️','Знаток столицы','deliveries',100]
-];
+].filter(m=>CFG.timer||m[2]!=='express');
 if(!Array.isArray(S.history))S.history=[];
 const listeners = [];
 export const progress = {
