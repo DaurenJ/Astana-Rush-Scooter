@@ -175,7 +175,7 @@ export function createInput(el, onDouble = () => {}) {
       return a;
     }
   }
-  return {next,clear,wheel,nudge(dx){drag+=dx;},
+  return {next,clear,wheel,push,nudge(dx){drag+=dx;},
     get holding(){return holding;},
     tick(dt){
       jumpLeft=Math.max(0,jumpLeft-dt);

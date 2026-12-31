@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { CFG, avenue, laneX, bayOffset, hardStage, latePressure, ONCOMING, guardRecoveryTime, mistakePenalty, coinTimeAt } from './config.js';
 import { createInput } from './input.js';
 import { RIDES, ride, rideId, chooseRide } from './rides.js';
+import { createDrive, createSkid } from './drive.js';
+import { feel } from './feel.js';
 import { createCoinFly, countUp, confetti } from './juice.js';
 import { updateActors } from './lod.js';
 import { createWarmer } from './warm.js';
@@ -258,7 +260,10 @@ track.setWinterCheck(() => weather.winter);
 track.setDeliveryCheck((s, b, a) => deliveryNear(s, b, a) || (turns ? turns.near(s, b, a) : false) || !!railway?.near(s, b, a));   // у арок с городами дорога пустая
 const player = createPlayer(scene);
 player.setOutfit(outfitById(progress.outfit));   // образ из гардероба (модель — когда загрузится)
-const input = createInput(root, () => startSprint());
+const input = createInput(root, () => {});
+// вождение: gasK — доля обычной скорости (газ сам, удар сбрасывает), health — целость транспорта, %
+const drive = createDrive(root);
+let feltLane = null, feltAir = false, gasK = 1, health = 100, skidT = 0, scrapeT = 0, gasView = 0, skid = null;
 const delivery = createDelivery(scene);
 const inspector = createInspector(scene);
 const bully = createBully(scene);
@@ -663,7 +668,7 @@ const SPRINT_TIME=2;
 const sprintBoost=v=>Math.min(.85,14/Math.max(1,v));
 let sprintT=0, sprintK=0;
 // Нельзя только пока курьер стоит у прилавка, сворачивает за угол или споткнулся.
-const canSprint=()=>dv.phase!=='hand' && dv.phase!=='corner' && player.st.stumbleT<=0;
+const canSprint=()=>false && dv.phase!=='hand' && dv.phase!=='corner' && player.st.stumbleT<=0;
 function startSprint(time=SPRINT_TIME){
   if(state!=='run' || !canSprint())return;
   sprintT=Math.max(sprintT,time);
@@ -882,6 +887,7 @@ function updateDelivery(dt) {
       if (cashT > 0) { const back = round50(pay * CASH_ORDER); dv.earned += back; cashSum += back; }
       const badge=sarqyt?t('Сарқыт')+' · ':dv.tier==='vip'?'VIP · ':dv.tier==='express'?'⏱ ✓ · ':'';
       showBonus(dv.item.icon+' '+badge+t(locker?'+{0} · Посылка в постамате! +{1} с':'+{0} · Жеткізілді! +{1} с', money(pay + tip + sarqyt), seconds));
+      health=Math.min(100,health+30);                    // после заказа подлатали
       missionDone(progress.report('deliv', dv.count, true));
       missionDone(progress.report('earn', dv.earned, true));
       missionT = Math.max(missionT, 2.3);
@@ -1366,7 +1372,7 @@ function continueRun(){
   input.clear();
   state='run';
   updateEarn();updateMenuWallet();
-  audio.revive();runFx.burst(st,'kumys');
+  audio.revive();runFx.burst(st,'kumys');health=70;gasK=.6;
   warn(lang==='en'?'💪 Second chance! Go!':'💪 Алға! Вперёд!');
 }
 function restart() {
@@ -1403,6 +1409,7 @@ function resetRun() {
   world.refresh(0);
   input.clear();
   state = 'run'; deadT = 0; runT = 0; speed = CFG.speedStart;
+  gasK = .9; health = 100; camYaw = 0;  skid?.reset();
   timeLeft = CFG.timeStart; endReason = 'crash';
   audio.click(); audio.music('run');
   Object.assign(dv, { left: false, switched: false, k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, earned: 0, taught: false });
@@ -1475,7 +1482,7 @@ let camX = 0, camY = CFG.camHeight, camGround = 0, camTarget = 0, lowT = 0, camF
 let speedView=0, bankView=0, landingDip=0;
 // Стартовый экран: камера низко за плечом медленно обходит курьера, видно его целиком и город.
 // После «СТАРТ» она плавно взлетает на своё место в забеге.
-let menuK=1, menuTime=0, rimT=0, rideView=0;
+let menuK=1, menuTime=0, rimT=0, rideView=0, camYaw=0, chaseK=0;
 const menuCam=new THREE.PerspectiveCamera(), menuPos=new THREE.Vector3();
 function menuView(dt){
   menuK=state==='menu' ? 1 : Math.max(0,menuK-dt/1.25);
@@ -1495,11 +1502,15 @@ function updateCamera(dt) {
   speedView+=(fast-speedView)*(1-Math.exp(-dt*3));
   // Один непрерывный профиль слежения от асфальта до дальнего тротуара.
   const follow=avenue.classic ? THREE.MathUtils.smoothstep(-player.st.x,CFG.laneWidth,CFG.roadHalf+CFG.median/2) : 0;
-  const followX=player.st.x*(CFG.camFollowX+(1-CFG.camFollowX)*follow);
+  // камера едет сзади вдоль носа и чуть опаздывает за поворотом
+  const chase=state==='run' && !railUntil, psi=chase?player.st.psi||0:0;
+  const followX=chase ? player.st.x-Math.sin(psi)*1.5 : player.st.x*(CFG.camFollowX+(1-CFG.camFollowX)*follow);
+  camYaw+=(psi-camYaw)*(1-Math.exp(-dt*4.6));
   const lateral=dynamic?THREE.MathUtils.clamp(followX-camX,-1,1):0;
   bankView+=(lateral-bankView)*(1-Math.exp(-dt*11));
   landingDip*=Math.exp(-dt*14);
-  const k = 1 - Math.exp(-dt * (dynamic ? 14 : 10));
+  const k = 1 - Math.exp(-dt * (chase ? 9 : dynamic ? 14 : 10));
+  chaseK+=((chase?1:0)-chaseK)*(1-Math.exp(-dt*4));
   shake = Math.max(0, shake - dt * 2.5);
   camX += (followX-camX)*k;
   // Поворачиваем взгляд вслед за самой камерой, без переключения на границе полосы.
@@ -1524,9 +1535,10 @@ function updateCamera(dt) {
   else if(avenue.classic && !railGrace){const q=landmarks.turnNear(player.st.distance,46);if(q)camY=Math.min(camY,6.3+6*THREE.MathUtils.smoothstep(Math.abs(q.s+20-player.st.distance),24,46));}   // под дугой LRT
   const sh = corner.reduced.matches ? 0 : shake * shake * 0.35;
   camera.position.set(camX + (Math.random() - 0.5) * sh, camY - landingDip + (Math.random() - 0.5) * sh, CFG.camBack + onRoof * 1.2 + speedView*.42 + rideView * 2);
-  camera.lookAt(camX * (0.6+0.4*centerView) + (avenue.yard ? avenue.yardCenter * 0.4 : avenue.wide ? avenue.center * 0.4 : 0), CFG.camLookHeight + camGround + jumpY * (0.25 + 0.47 * camFly), -CFG.camLookAhead - onRoof * 3);
+  camera.lookAt(camX * THREE.MathUtils.lerp(0.6+0.4*centerView,1,chaseK) + (1-chaseK)*(avenue.yard ? avenue.yardCenter * 0.4 : avenue.wide ? avenue.center * 0.4 : 0), CFG.camLookHeight + camGround + jumpY * (0.25 + 0.47 * camFly), -CFG.camLookAhead - onRoof * 3);
   camera.rotateX(THREE.MathUtils.degToRad(CFG.camTilt));
   if(bankView)camera.rotateZ(-bankView*.013);
+  if(Math.abs(camYaw)>.001)camera.rotateOnWorldAxis(UP,-camYaw*.34);
   if (turnYaw) camera.rotateOnWorldAxis(UP, turnYaw);       // поворот в боковую улицу
   player.object.rotation.y = turnYaw * 0.7;
   const turning=dv.phase==='corner';
@@ -1756,12 +1768,30 @@ function medianHeight(x){
 }
 
 function collisionFeedback(response,fatal=false){
-  const {kind,force,buzz}=response;
+  const {kind,force}=response;
   shake=response.shake*(fatal?1:.77);
   audio.impact(kind,force,fatal);
-  if(!corner.reduced.matches && navigator.vibrate){
-    try { navigator.vibrate(Math.round(buzz*(fatal?1:.72))); } catch { /* необязательная вибрация */ }
+  feel(fatal?'fatal':kind);
+}
+
+// Возвращает удар, если транспорт разбит окончательно
+function crash(hit,side){
+  const R=ride(), st=player.st, light=hit.p.act && hit.p.y1<1.5 && hit.p.y0<=0, hole=hit.type==='hole'||hit.type==='hatch'||hit.type==='trench';
+  const closing=Math.max(0,speed+(hit.k?hit.k*speed:hit.v||0)), hard=.45+.55*Math.min(1,closing/26), dir=Math.sign(hit.x-st.x)||1;
+  const harm=side?R.harm*.22 : hole?R.harm*.4 : light?(R.road?4:R.harm*.55) : R.harm*hard;
+  health-=harm;
+  if(health<=0){health=0;return hit;}
+  if(side){
+    ghostT=.35;gasK*=.86;player.shove(hit,3.4);track.fling(hit,dir*1.8,Math.max(0,speed*.5),false);
+    collisionFeedback({kind:'side',force:.75,shake:.3,buzz:26});
+  }else if(light||hole){
+    ghostT=.3;gasK*=R.road?.88:.6;if(!hole)track.fling(hit,dir*rnd(1.5,3.5),speed*1.25+3,true);
+    collisionFeedback({kind:'trip',force:.7,shake:R.road?.22:.42,buzz:24});
+  }else{
+    ghostT=1;gasK=Math.min(gasK,.24);player.shove(hit,2.6);track.fling(hit,dir*2.6,speed*.8,false);
+    collisionFeedback({kind:hit.p.len>7?'heavy':'car',force:.7+.3*hard,shake:.75*hard+.15,buzz:60});
   }
+  return null;
 }
 
 function checkCarPass(o, st, pace, slow) {
@@ -1773,6 +1803,7 @@ function checkCarPass(o, st, pace, slow) {
   if (eta >= 0 && eta <= .5 && Math.abs(dx) <= 3.6) {
     o.passPlayed = true;
     audio.carPass(dx, eta);
+    if(state==='run' && Math.abs(dx)<2.9)setTimeout(()=>feel('pass'),eta*1000);
   }
 }
 
@@ -1802,10 +1833,13 @@ function step(real) {
     if(ramp){ramp.hinted=true;tip('lrt-ramp',t('LRT · ← На трамплин слева'));}
   }
   const wheel=input.wheel();
+  drive.show(state==='run');
   if(!locked && !railUntil && player.st.stumbleT<=0){
     player.st.control={...wheel,canCross:()=>lrt.crossingClear(player.st.distance,player.st.distance+(speed+1)*.23) && world.medianClear(speed*.11)};
+    if(wheel.start)feel('grab');
     if(hintShown && (wheel.keys||wheel.dx)){hintShown=false;hud.hint.classList.add('hide');}
   }
+  drive.draw(health);
   showBend();
   input.tick(real);
   // вопрос о городе или СМС на экране — награды ждут своей очереди
@@ -1831,7 +1865,13 @@ function step(real) {
     // последние метры до прилавка рывок плавно гаснет, чтобы не проскочить; по дороге мимо — не гаснет
     const toCounter = dv.phase === 'approach' && (ride().road ? player.st.lane >= WALK-1 : player.st.lane === (dv.left ? avenue.leftWalk : WALK))
       ? THREE.MathUtils.clamp((deliveryS(dv.k) - player.st.distance - 4) / 18, 0, 1) : 1;
-    speed = speedAt(player.st.distance) * ride().speed * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK) * (1 + Math.max(.2 * Math.min(1, dashT / .4) * (1 - scooterK), sprintBoost(speedAt(player.st.distance)) * sprintK * toCounter * (1 - .5 * scooterK)));   // на велосипеде и самокате рывок вдвое мягче: они и так быстрее
+    {
+      const R=ride(), want=railUntil?1:1.1, rate=want<gasK?.4:R.pull;
+      gasK+=Math.sign(want-gasK)*Math.min(Math.abs(want-gasK),rate*dt);
+      if(health<100)health=Math.min(100,health+dt*1.1);
+    }
+    const along=railUntil?1:Math.cos(player.st.psi||0)*(1-.1*(player.st.slip||0));
+    speed = speedAt(player.st.distance) * ride().speed * gasK * along * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK) * (1 + Math.max(.2 * Math.min(1, dashT / .4) * (1 - scooterK), sprintBoost(speedAt(player.st.distance)) * sprintK * toCounter * (1 - .5 * scooterK)));   // на велосипеде и самокате рывок вдвое мягче: они и так быстрее
     dashT = Math.max(0, dashT - dt);
     if (player.st.scooter > 0) {
       player.st.scooter = Math.max(0, player.st.scooter - dt);
@@ -1969,23 +2009,15 @@ function step(real) {
     lastHit = (debugMode && window.__game?.god) || ghostT > 0 || railGrace>0 ? null : track.hit(hb.x,hb.y,hb.h,player.st.distance,fromD,fromX,fromY,rebound);
     // не спрыгнул с LRT до поворота: удар о щиты, а со щитом-защитой — падение на дорогу
     if(railCrash){
-      if((debugMode && window.__game?.god) || ghostT>0 || guard>=1 || player.st.scooter>0)leaveRail();
+      if((debugMode && window.__game?.god) || ghostT>0 || health>ride().harm || player.st.scooter>0)leaveRail();
       if(!(debugMode && window.__game?.god) && ghostT<=0)lastHit=railCrash;
       railCrash=null;
     }
-    // удар в бок во время смены полосы (мы уже поравнялись с машиной) — только отскок
-    const side = lastHit && (player.st.laneT < 1 || Math.abs(player.st.vx)>.3) && lastHit.s < player.st.distance + ride().front - 0.5 && lastHit.p.block;
-    if (lastHit) runFx.burst(player.st,'hit',weather.winter,side ? Math.sign(lastHit.x-hb.x) : 0);
-    if (side) {
-      input.clear(true);
-      rebound=lastHit;
-      collisionFeedback(player.bounce(lastHit,speed));
-      lastHit = null;
-    } else if (lastHit && lastHit.p.top && (player.st.scooter > 0 || guard >= 1)) {
-      // врезался в машину/автобус, но есть защита — не проходим сквозь, а забираемся на крышу
-      const top = Math.max(...lastHit.p.top.map((r) => r[2]));
-      player.st.y = Math.max(player.st.y, top + 0.02); player.st.vy = 0; player.st.air = true;
-      lastHit = { ...lastHit, roofed: true };
+    // Удар не конец: транспорт мнётся, теряет ход, а сбитое отлетает. Конец — когда целость кончилась.
+    if(lastHit){
+      const side=lastHit.s<player.st.distance+ride().front-.5 && lastHit.p.block && Math.abs(lastHit.x-hb.x)>lastHit.p.w/2;
+      runFx.burst(player.st,'hit',weather.winter,side?Math.sign(lastHit.x-hb.x):0);
+      if(!(player.st.scooter>0))lastHit=crash(lastHit,side);
     }
     if (lastHit && player.st.scooter > 0) {
       // самокат принимает удар на себя: разбит, курьер спотыкается и бежит дальше
@@ -1996,7 +2028,7 @@ function step(real) {
       const penalty=mistakePenalty(0,player.st.distance,6);
       if(penalty)timeLeft=Math.max(.5,timeLeft-penalty);
       showBonus(t(player.st.cycling?'Велосипед сломан!':'Самокат разбит!')+(penalty?' · '+t('−{0} с',penalty):''), true);
-    } else if (lastHit && guard >= 1) {
+    } else if (lastHit && false) {
       // право на ошибку: встал, отряхнулся — но заплатил
       const fine = Math.min(runTotal(),dv.earned, Math.max(GUARD_MIN, round50(dv.earned * GUARD_COST)));
       dv.earned -= fine;
@@ -2107,14 +2139,27 @@ function step(real) {
     deliveries:dv.count,deliveryGap:(dvPlan[dv.k]??Infinity)-d});
   vehicleFx(dt,track.obstacles,world.traffic,weather.night,perf.level);
   lighting.contacts(player.st, track.obstacles, curb, perf.level);
+  gasView+=((state==='run'?THREE.MathUtils.clamp((gasK-1)/.1*.4,0,1):0)-gasView)*(1-Math.exp(-dt*4));
+  skid||=createSkid(scene);skid.update(dt,player.st,speed);
+  if(state==='run'){
+    const ps=player.st, lane=ps.lane, kerb=l=>!ride().road && (l===WALK||l===avenue.leftWalk);
+    if(feltLane!==null && feltLane!==lane && !ps.air && !railUntil)feel(kerb(lane)!==kerb(feltLane)?'curb':'line');
+    feltLane=lane;
+    if(feltAir && !ps.air)feel('land');
+    feltAir=ps.air;
+    skidT-=dt;scrapeT-=dt;
+    if((ps.slip||0)>.35 && speed>6 && !ps.air)feel('slip');
+    if((ps.slip||0)>.45 && speed>6 && skidT<=0){skidT=.45;audio.slide();}
+    if((ps.scrape||0)>2.2 && !ps.air){feel('scrape');if(ride().road && scrapeT<=0){scrapeT=.5;runFx.burst(ps,'hit',weather.winter,Math.sign(ps.x));audio.impact('side',.35,false);gasK*=.96;}}
+  }else feltLane=null;
   updateCamera(real);
   const moving = state === 'run' && dv.phase === 'idle';
   // болтают, только когда на экране нет ничего важного
   streetTalk.update(dt,moving && !events.talking && !tut.active && !notices.current && !hud.dvHint.classList.contains('show') && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),world.walkers,track.obstacles,camera,W,H,speed);
-  runFx.update(dt,moving ? speed : 0,moving ? Math.max(scooterK,sprintK) : 0,perf.level);
+  runFx.update(dt,moving ? speed : 0,moving ? Math.max(scooterK,sprintK,gasView*.75) : 0,perf.level);
   updateTreeBillboards(camera);
   // при ускорении обзор чуть шире — видно скорость
-  const fov = baseFov - CFG.menuNarrow * menuK + (corner.reduced.matches || state !== 'run' ? 0 : 9 * sprintK);
+  const fov = baseFov - CFG.menuNarrow * menuK + (corner.reduced.matches || state !== 'run' ? 0 : 9 * sprintK + 8 * gasView);
   if (Math.abs(camera.fov - fov) > .02) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
   energyFx.update(dt, player.object, state === 'run' ? player.st.energy : 0, state === 'run' ? player.st : null);
   updateCarSprites(camera);
@@ -2302,7 +2347,7 @@ if (debugMode) window.__THREE = THREE;
 window.__game = debugMode ? {
   avenue, deliveryS, landmarks, dv, delivery, inspector, bully, weather, lrt, events, cityHumor, turns, selectRoad, startGame, setPause, audio, camera, scene, renderer,
   get railway() { return railway; }, tazy, lighting, get menuK() { return menuK; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
-  CFG, player, track, restart, perf, act: (a) => {if(!railInput(a)){
+  CFG, player, track, restart, perf, drive, nudge:(dx)=>input.nudge(dx), get health(){return health;}, get gasK(){return gasK;}, act: (a) => {if(!railInput(a)){
     if(a==='left'||a==='right')input.nudge(a==='left'?-1:1);
     else player.act(a);
   }}, get guard() { return guard; }, set guard(v) { guard = v; }, carSprites: (c) => updateCarSprites(c),

@@ -195,7 +195,8 @@ export function createPlayer(scene) {
     if(inner.userData.fleet?.far)inner.userData.fleet.far.visible=false;
     const flip=new THREE.Group();flip.rotation.y=Math.PI;flip.add(inner);car.add(flip);
     car.userData.spare=!body;
-    car.userData.roll=meters=>{if(inner.userData.vehicle)rollCar(inner,meters);};
+    const turnWheels=(inner.userData.fleet?.wheels||[]).filter(w=>w.position.z>0);for(const w of turnWheels)w.rotation.order='YXZ';
+    car.userData.roll=meters=>{if(inner.userData.vehicle)rollCar(inner,meters);for(const w of turnWheels)w.rotation.y=-(st.wheel||0)*.5;};
     rideFrame.add(car);
   }
   const inCar=()=>pick().road===true;
@@ -242,7 +243,7 @@ export function createPlayer(scene) {
   const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const motion={};
   function resetMotion(){
-    selectRide(false); st.aim=st.x;st.vx=0;st.control=null;
+    selectRide(false); st.aim=st.x;st.vx=st.psi=st.wheel=st.slip=0;st.control=null;
     Object.assign(motion,{stepScale:1,steer:0,shoulder:0,launch:v0,impact:0,age:1,vx:0,push:0,giveSide:1,unloading:false,compression:0,sway:0,bob:0});
     st.footstep=false;
   }
@@ -342,11 +343,11 @@ export function createPlayer(scene) {
     const target = st.railX ?? laneX(st.lane,st.distance);
     if(free){
       const a=st.control;
-      if(a)steer(st,dt,a.dx,a.keys,a.canCross,a);
-      else {st.aim=st.x;st.vx=0;}
+      if(a)steer(st,dt,{...a,speed});
+      else {st.aim=st.x;st.vx=st.psi=st.wheel=st.slip=0;}
     }else{
       st.x=st.fromX+(target-st.fromX)*e;
-      st.aim=st.x;st.vx=0;
+      st.aim=st.x;st.vx=st.psi=st.wheel=st.slip=0;
     }
     st.control=null;
 
@@ -422,14 +423,14 @@ export function createPlayer(scene) {
       ride.userData.roll(speed*dt,dt);
       // нос доворачивает туда, куда едем; машина чуть кренится наружу
       const own=pick(), vx=free ? st.vx||0 : 0, soft=(rate)=>1-Math.exp(-dt*rate);
-      const nose=free ? Math.atan2(vx,Math.max(7,speed))*own.yaw : targetLean*.235;
+      const nose=free ? st.psi||0 : targetLean*.235;
       // Двухколёсный ложится в поворот от бокового ускорения: сначала внутрь, на выходе встаёт и чуть отыгрывает.
       const push=dt>0 ? THREE.MathUtils.clamp((vx-(motion.vx||0))/dt,-60,60) : 0;motion.vx=vx;
       motion.push=(motion.push||0)+(push-(motion.push||0))*soft(14);
       const bank=own.bank && free ? THREE.MathUtils.clamp(vx*.036+motion.push*.0045,-own.bank,own.bank) : 0;
-      rideFrame.rotation.y+=(-heading-nose-rideFrame.rotation.y)*soft(13);
-      rideFrame.rotation.z+=((own.road ? targetLean*.05 : -curve*.135-bank)-rideFrame.rotation.z)*soft(own.road ? 8 : 12);
-      fork.rotation.y+=(-curve*.19-THREE.MathUtils.clamp(motion.push*.007+nose*.25,-.3,.3)-fork.rotation.y)*soft(16);
+      rideFrame.rotation.y=free ? -nose : rideFrame.rotation.y+(-heading-nose-rideFrame.rotation.y)*soft(13);
+      rideFrame.rotation.z+=((own.road ? THREE.MathUtils.clamp(motion.push*.0021,-.075,.075) : -curve*.135-bank)-rideFrame.rotation.z)*soft(own.road ? 8 : 12);
+      fork.rotation.y+=(-curve*.19-(st.wheel||0)*.34-fork.rotation.y)*soft(16);
     }else straighten();
     // При свайпе приоритет у перестроения, к концу шага следуем изгибу.
     const steerTarget=targetLean+bend*e*(1-Math.abs(targetLean));
@@ -1203,6 +1204,12 @@ export function createPlayer(scene) {
     st.vx=0;st.laneT=1;
     return response;
   }
+  // удар на ходу: отбрасывает вбок и разворачивает нос, управление остаётся
+  function shove(hit,force){
+    const away=Math.sign(st.x-hit.x)||1;
+    st.vx=away*force;st.psi=THREE.MathUtils.clamp((st.psi||0)*.3+away*force*.03,-.5,.5);
+    const edge=limits(st.distance);st.x=THREE.MathUtils.clamp(st.x+away*.08,...edge);st.aim=THREE.MathUtils.clamp(st.x+away*force*.16,...edge);
+  }
   // второй шанс: встаёт там, где упал
   function revive() {
     contact=null;
@@ -1270,7 +1277,7 @@ export function createPlayer(scene) {
     if(takeaway)carryFood();
   }
 
-  return { st, act, revive, setRide(){selectRide(false);}, setScarf, setBrand, setSeason, coastSpeed, get gesture(){return {...gesture};}, get animation(){return hero?{name:hero.current,time:hero.actions[hero.current]?.time,duration:hero.actions[hero.current]?.getClip().duration}:null;}, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
+  return { st, act, revive, shove, setRide(){selectRide(false);}, setScarf, setBrand, setSeason, coastSpeed, get gesture(){return {...gesture};}, get animation(){return hero?{name:hero.current,time:hero.actions[hero.current]?.time,duration:hero.actions[hero.current]?.getClip().duration}:null;}, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
 }
 
 
