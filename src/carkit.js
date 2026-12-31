@@ -10,10 +10,16 @@ const tex = (w, h, draw) => { const c = document.createElement('canvas'); c.widt
 const colored = (g, hex) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
 export const dump = {};
 
-export function kitCar(inner, body, wheels) {
+// где у какой машины что стоит (метры; z вперёд, машина смотрит на +z)
+const FIT = {
+  camry: { roof: [.54, -.72, 1.28], fin: -.86, sport: true, skirt: 1.72, skirtY: .2, side: [.3, .56, .9], glass: [.56, 1.06, .25], top: 1.335, head: [.68, .67, 2.12], tail: [.62, .83, -2.3], blink: [.82, .84, -2.16], sign: [.8, .02] },
+  mini: { roof: [.44, -.86, 1.12], fin: -1.02, sport: false, skirt: 1.34, skirtY: .185, side: [.3, .5, .74], glass: [.5, .99, .36], top: 0, nose: true, head: [.6, .74, 1.8], tail: [.57, .8, -1.88], blink: [.7, .8, -1.8], sign: [.7, -.1] },
+};
+export function kitCar(inner, body, wheels, model = 'camry') {
+  const F = FIT[model], tag = model === 'camry' ? '' : model + '_';
   const K = new THREE.Group(); inner.updateMatrixWorld(true);
   let ray = null;
-  const probe = (name, i, o, d) => {
+  const probe = (name, i, o, d) => { name = tag + name;
     if (SURF[name]) { const p = SURF[name][i]; return p ? new THREE.Vector3(...p) : null; }
     ray ||= new THREE.Raycaster(); ray.set(new THREE.Vector3(...o), new THREE.Vector3(...d).normalize());
     const p = ray.intersectObject(body, false)[0]?.point; (dump[name] ||= [])[i] = p ? p.toArray().map(v => +v.toFixed(3)) : 0; return p || null;
@@ -34,13 +40,13 @@ export function kitCar(inner, body, wheels) {
 
   // 1. панорамная крыша
   gloss.map = tex(256, 256, (c, w, h) => { c.fillStyle = '#fff'; c.beginPath(); c.roundRect(3, 3, w - 6, h - 6, 44); c.fill(); });
-  add(patch('roof', 8, 8, (u, v) => [.54 - 1.08 * u, 3, -.72 + 1.28 * v], [0, -1, 0]), gloss);
+  add(patch('roof', 8, 8, (u, v) => [F.roof[0] * (1 - 2 * u), 3, F.roof[1] + F.roof[2] * v], [0, -1, 0]), gloss);
   // 2. плавник антенны
   { const s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(.2, 0); s.quadraticCurveTo(.08, .03, .02, .085); s.quadraticCurveTo(0, .06, 0, 0);
     const g = new THREE.ExtrudeGeometry(s, { depth: .012, bevelEnabled: true, bevelThickness: .008, bevelSize: .008, bevelSegments: 1, curveSegments: 5 }); g.rotateY(-Math.PI / 2);
-    const p = probe('fin', 0, [0, 3, -.86], [0, -1, 0]); put(g, 0x14181d, .006, p.y - .012, p.z); }
-  // 3. спойлер по кромке багажника
-  { const pos = [], idx = [], n = 14, xs = i => .74 - 1.48 * i / n;
+    const p = probe('fin', 0, [0, 3, F.fin], [0, -1, 0]); put(g, 0x14181d, .006, p.y - .012, p.z); }
+  // 3. спойлер по кромке багажника (у хэтчбека свой, под крышей)
+  if (F.sport) { const pos = [], idx = [], n = 14, xs = i => .74 - 1.48 * i / n;
     for (let i = 0; i <= n; i++) {
       const x = xs(i), e = probe('edge', i, [x, .875 - .04 * x * x, -4], [0, 0, 1]), z = e.z + .035, t = probe('deck', i, [x, 3, z + .05], [0, -1, 0]), k = Math.min(1, (1 - Math.abs(x) / .76) * 5) , y = t.y;
       pos.push(x, y + .004, z + .2, x, y + .012 + .045 * k, z - .035, x, y + .012 + .02 * k, z - .05, x, y - .03, z - .005);
@@ -50,15 +56,22 @@ export function kitCar(inner, body, wheels) {
   // 4. юбки, диффузор с рёбрами, выхлоп
   for (const s of [-1, 1]) {
     const p = probe('skirt', s > 0 ? 1 : 0, [s * 3, .27, 0], [-s, 0, 0]);
-    put(new THREE.BoxGeometry(.05, .075, 1.72), 0x14181c, p.x + s * .004, .2, 0);
+    put(new THREE.BoxGeometry(.05, .075, F.skirt), 0x14181c, p.x + s * .004, F.skirtY, 0);
+    if (!F.sport) continue;
     const e = probe('pipe', s > 0 ? 1 : 0, [s * .5, .33, -4], [0, 0, 1]);
     const pipe = new THREE.CylinderGeometry(.047, .047, .16, 16, 1, true); pipe.rotateX(Math.PI / 2); pipe.scale(1.35, .9, 1); put(pipe, 0xc6ccd1, s * .5, .275, e.z + .045);
     const hole = new THREE.CircleGeometry(.041, 16); hole.rotateY(Math.PI); hole.scale(1.35, .9, 1); put(hole, 0x050608, s * .5, .275, e.z - .015);
     const lip = new THREE.TorusGeometry(.046, .006, 6, 18); lip.scale(1.35, .9, 1); put(lip, 0xe2e6e9, s * .5, .275, e.z - .035);
   }
-  { const g = patch('diff', 12, 2, (u, v) => [.6 - 1.2 * u, .19 + .17 * v, -4], [0, 0, 1], .014); solid.push(colored(g, 0x101317)); }
-  { const e = probe('mid', 0, [0, .3, -4], [0, 0, 1]); for (const x of [-.27, -.09, .09, .27]) put(new THREE.BoxGeometry(.014, .11, .1), 0x1d2228, x, .245, e.z - .012); }
+  if (F.sport) { const g = patch('diff', 12, 2, (u, v) => [.6 - 1.2 * u, .19 + .17 * v, -4], [0, 0, 1], .014); solid.push(colored(g, 0x101317)); }
+  if (F.sport) { const e = probe('mid', 0, [0, .3, -4], [0, 0, 1]); for (const x of [-.27, -.09, .09, .27]) put(new THREE.BoxGeometry(.014, .11, .1), 0x1d2228, x, .245, e.z - .012); }
 
+  // простой городской передок: узкая прорезь между фарами, знак доставки и воздухозаборник снизу
+  if (F.nose) {
+    gloss.map.needsUpdate = true;
+    add(patch('slot', 12, 2, (u, v) => [-.4 + .8 * u, .62 + .065 * v, 4], [0, 0, -1], .008), skyGloss(new THREE.MeshStandardMaterial({ color: 0x0b1016, roughness: .15, side: THREE.DoubleSide })));
+    add(patch('badge', 4, 4, (u, v) => [-.075 + .15 * u, .58 + .15 * v, 4], [0, 0, -1], .016), new THREE.MeshStandardMaterial({ transparent: true, roughness: .3, side: THREE.DoubleSide, map: tex(128, 128, c => { c.fillStyle = '#18b6c2'; c.beginPath(); c.arc(64, 64, 60, 0, 7); c.fill(); parcel(c, 64, 64, 34, '#ffffff', '#0f97a4'); }) }), 1);
+  }
   // 5. колёса: шина с боковиной, полированный обод, пять двойных спиц, диск; суппорт не вращается
   const R = {}; let tyre = null;
   for (const w of wheels) {
@@ -74,29 +87,29 @@ export function kitCar(inner, body, wheels) {
 
   // 6. наклейка на двери: бирюзовая волна, шаңырақ и надпись
   const wrap = new THREE.MeshStandardMaterial({ map: tex(1024, 320, livery), transparent: true, depthWrite: false, roughness: .35, polygonOffset: true, polygonOffsetFactor: -2 });
-  add(patch('left', 20, 5, (u, v) => [3, .3 + .56 * v, .9 - 1.8 * u], [-1, 0, 0], .005), wrap, 1);
-  add(patch('right', 20, 5, (u, v) => [-3, .3 + .56 * v, -.9 + 1.8 * u], [1, 0, 0], .005), wrap, 1);
+  add(patch('left', 20, 5, (u, v) => [3, F.side[0] + F.side[1] * v, F.side[2] * (1 - 2 * u)], [-1, 0, 0], .005), wrap, 1);
+  add(patch('right', 20, 5, (u, v) => [-3, F.side[0] + F.side[1] * v, F.side[2] * (2 * u - 1)], [1, 0, 0], .005), wrap, 1);
   // 7. заднее стекло: кант и нити обогрева
-  add(patch('glass', 10, 5, (u, v) => [.56 - 1.12 * u, 1.06 + .25 * v, -4], [0, 0, 1], .014), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: tex(512, 256, (c, w, h) => {
+  add(patch('glass', 10, 5, (u, v) => [F.glass[0] * (1 - 2 * u), F.glass[1] + F.glass[2] * v, -4], [0, 0, 1], .014), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: tex(512, 256, (c, w, h) => {
     const q = c.createLinearGradient(0, 0, 0, 60); q.addColorStop(0, 'rgba(4,6,8,.9)'); q.addColorStop(1, 'rgba(4,6,8,0)'); c.fillStyle = q; c.fillRect(0, 0, w, 60);
     c.fillStyle = 'rgba(150,92,60,.42)'; for (let i = 0; i < 10; i++) c.fillRect(26, 52 + i * 19, w - 52, 2); c.fillRect(24, 50, 5, 178); c.fillRect(w - 29, 50, 5, 178);
   }) }), 1);
   // 8. огни: полоса между фонарями, стоп-сигнал под крышей, свечение ламп, поворотники
   const bar = new THREE.MeshStandardMaterial({ color: 0xc3121a, emissive: 0xff0804, roughness: .2, side: THREE.DoubleSide });
-  { const line = (y0, y1, off) => { const pos = [], idx = [], n = 10; for (let i = 0; i <= n; i++) { const x = .47 - .94 * i / n, z = probe('bar', i, [x, .862 - .02 * Math.abs(x), -4], [0, 0, 1]).z - off, d = -.055 * x * x; pos.push(x, y0 + d, z, x, y1 + d, z); if (i < n) { const a = i * 2; idx.push(a, a + 2, a + 3, a, a + 3, a + 1); } }
+  if (F.sport) { const line = (y0, y1, off) => { const pos = [], idx = [], n = 10; for (let i = 0; i <= n; i++) { const x = .47 - .94 * i / n, z = probe('bar', i, [x, .862 - .02 * Math.abs(x), -4], [0, 0, 1]).z - off, d = -.055 * x * x; pos.push(x, y0 + d, z, x, y1 + d, z); if (i < n) { const a = i * 2; idx.push(a, a + 2, a + 3, a, a + 3, a + 1); } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g; };
     add(line(.812, .85, .021), new THREE.MeshStandardMaterial({ color: 0x0a0d11, roughness: .25, side: THREE.DoubleSide })); add(line(.822, .84, .025), bar); }
   const top = add(new THREE.BoxGeometry(.3, .016, .012), new THREE.MeshBasicMaterial({ color: 0x5a0a0a }));
-  { const p = probe('top', 0, [0, 1.335, -4], [0, 0, 1]); top.position.set(0, 1.335, p.z - .012); }
+  top.visible = !!F.top; if (F.top) { const p = probe('top', 0, [0, F.top, -4], [0, 0, 1]); top.position.set(0, F.top, p.z - .012); }
   const halo = tex(64, 64, (c, w) => { const q = c.createRadialGradient(32, 32, 2, 32, 32, 31); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(.35, 'rgba(255,255,255,.42)'); q.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = q; c.fillRect(0, 0, w, w); });
   const glow = (hex, x, y, w, h, z = -2.3) => { const m = new THREE.MeshBasicMaterial({ map: halo, color: hex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }); const g = new THREE.PlaneGeometry(w, h); if (z < 0) g.rotateY(Math.PI); const o = add(g, m, 3); o.position.set(x, y, z); return m; };
-  const heads = [glow(0xfff2d8, .68, .67, .75, .5, 2.12), glow(0xfff2d8, -.68, .67, .75, .5, 2.12)];
-  const tails = [glow(0xff2010, .62, .83, .8, .5), glow(0xff2010, -.62, .83, .8, .5)], blink = { 1: glow(0xffa51e, .82, .84, .42, .36, -2.16), '-1': glow(0xffa51e, -.82, .84, .42, .36, -2.16) };
+  const heads = [1, -1].map(s => glow(0xfff2d8, s * F.head[0], F.head[1], .75, .5, F.head[2]));
+  const tails = [1, -1].map(s => glow(0xff2010, s * F.tail[0], F.tail[1], F.sport ? .8 : .66, F.sport ? .5 : .46, F.tail[2])), blink = { 1: glow(0xffa51e, F.blink[0], F.blink[1], .42, .36, F.blink[2]), '-1': glow(0xffa51e, -F.blink[0], F.blink[1], .42, .36, F.blink[2]) };
   // 9. светящийся короб доставки на крыше
   const face = tex(512, 128, sign), box = new THREE.MeshStandardMaterial({ map: face, emissiveMap: face, emissive: 0xffffff, emissiveIntensity: .25, roughness: .4 });
   const caps = new THREE.MeshStandardMaterial({ color: 0x0f8f9b, roughness: .4 }), base = new THREE.MeshStandardMaterial({ color: 0x14181d, roughness: .5 });
-  const p = probe('sign', 0, [0, 3, .02], [0, -1, 0]), lamp = add(new THREE.BoxGeometry(.8, .19, .17), [caps, caps, caps, caps, box, box]); lamp.position.set(0, p.y + .135, .02); lamp.castShadow = true;
-  add(new THREE.BoxGeometry(.7, .05, .14), base).position.set(0, p.y + .02, .02);
+  const p = probe('sign', 0, [0, 3, F.sign[1]], [0, -1, 0]), lamp = add(new THREE.BoxGeometry(F.sign[0], .19, .17), [caps, caps, caps, caps, box, box]); lamp.position.set(0, p.y + .135, F.sign[1]); lamp.castShadow = true;
+  add(new THREE.BoxGeometry(F.sign[0] - .1, .05, .14), base).position.set(0, p.y + .02, F.sign[1]);
 
   let brakeK = 0, blinkT = 0, turn = 0;
   function update(dt, night, brake, wheel) {

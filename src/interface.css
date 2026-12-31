@@ -339,7 +339,7 @@ html[lang="en"] #game #place b {font-size:clamp(19px,6cqw,27px);line-height:1.1;
 #game.calmRun #runBar .orderBox {visibility:hidden}
 
 /* выбор транспорта в меню */
-#game #ridePick {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:18px;background:#082b46d9;border:1px solid #ffffff24}
+#game #ridePick {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;border-radius:18px;background:#082b46d9;border:1px solid #ffffff24}
 #game #ridePick button {pointer-events:auto;display:grid;justify-items:center;gap:1px;min-height:52px;padding:5px 2px;border:0;border-radius:14px;background:none;color:#d5e6f2;font:700 12px/1.15 inherit;font-family:inherit;cursor:pointer;touch-action:manipulation}
 #game #ridePick svg {width:40px;height:23px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 #game #ridePick button[aria-pressed=true] {background:#eafcf9;color:#075a63;box-shadow:0 2px 8px #00203355}
@@ -352,3 +352,6 @@ html[lang="en"] #game #place b {font-size:clamp(19px,6cqw,27px);line-height:1.1;
 #game.notime #runBar #timer::before {content:none}
 #game.notime.calmRun #runBar #timer {visibility:visible}
 #game.notime #runBar #timer.up {animation:ovtUp .3s}
+/* четыре вида транспорта в один ряд */
+#ridePick {grid-template-columns:repeat(4,minmax(0,1fr))}
+#ridePick button {min-width:0;padding-left:2px;padding-right:2px} #ridePick button span {font-size:clamp(11px,3.1cqw,14px);white-space:nowrap}

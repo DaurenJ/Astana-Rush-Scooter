@@ -6,7 +6,7 @@ import {jersey,tailor,realGarment} from "./newRunner.js";
 import * as THREE from 'three';
 import { CFG, laneX, avenue } from './config.js';
 import { makeScooter, makeCityBike, makeMoped, makeCar } from './props.js';
-import { makeFleetCar } from './fleet.js';
+import { makeFleetCar, makeCompactCar } from './fleet.js';
 import { kitCar } from './carkit.js';
 import { roll as rollCar } from './vehicleFx.js';
 import { ride as pick, rideId, limits } from './rides.js';
@@ -186,17 +186,20 @@ export function createPlayer(scene) {
   moped.visible=false;
   // Машина собирается, когда её выбрали и модели уже загружены. Стоит в центре героя, носом вперёд.
   let car=null;
+  const garage={};                       // по одной собранной машине на каждую модель
   function readyCar(){
-    if(car && !car.userData.spare)return;
-    const body=makeFleetCar('camry',true);
-    if(car && !body)return;
-    if(car)car.removeFromParent();
-    car=new THREE.Group();
+    const model=rideId()==='mini'?'mini':'camry', had=garage[model];
+    if(car && car!==had)car.visible=false;
+    if(had && !had.userData.spare){car=had;return;}
+    const body=model==='mini'?makeCompactCar():makeFleetCar('camry',true);
+    if(had && !body){car=had;return;}
+    if(had)had.removeFromParent();
+    car=garage[model]=new THREE.Group();
     const inner=body || makeCar();
     if(inner.userData.fleet?.far)inner.userData.fleet.far.visible=false;
     const flip=new THREE.Group();flip.rotation.y=Math.PI;
     let kit=null;
-    if(body)try{const f=body.userData.fleet;kit=kitCar(body,f.near.children.find(o=>!f.wheels.includes(o)),f.wheels);}catch(e){console.warn('carkit',e);}
+    if(body)try{const f=body.userData.fleet;kit=kitCar(body,f.near.children.find(o=>!f.wheels.includes(o)),f.wheels,model);}catch(e){console.warn('carkit',e);}
     flip.add(inner);if(kit)flip.add(kit.group);car.add(flip);
     car.userData.spare=!body;
     const turnWheels=(inner.userData.fleet?.wheels||[]).filter(w=>w.position.z>0);for(const w of turnWheels)w.rotation.order='YXZ';

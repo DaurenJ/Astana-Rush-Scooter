@@ -168,6 +168,53 @@ function recolor(geo,key,tint) {
   return result;
 }
 
+// Компактный хэтчбек игрока: пропорции маленькой городской машины (3,6 × 1,6 × 1,47 м) из того же набора кузовов.
+// Рейлинги и чужие надписи убираем, базовый цвет — белый.
+const MINI={from:'changan',x:.88,y:.92,z:.82,wheel:.88,paint:0xf0f1ee};
+let miniBody=null;
+export function makeCompactCar() {
+  const asset=models.get(MINI.from);
+  if(!asset) return null;
+  const root=new THREE.Group(), near=asset.scene.clone(), body=near.getObjectByName(asset.bodyName);
+  const wheels=near.children.filter(o=>o!==body), sz=MINI.z*asset.scale;
+  if(!miniBody) {
+    body.updateMatrix();
+    const g=recolor(body.geometry,MINI.from,MINI.paint).clone();
+    g.applyMatrix4(body.matrix);g.translate(0,0,asset.offset/asset.scale);
+    dropParts(g);
+    g.scale(MINI.x,MINI.y,sz);                          // нормали three пересчитает сам
+    g.userData={shared:true};miniBody=g;
+  }
+  body.geometry=miniBody;body.position.set(0,0,0);body.rotation.set(0,0,0);body.scale.set(1,1,1);
+  for(const w of wheels) {
+    const y=w.position.y*MINI.wheel;
+    w.geometry=w.geometry.clone().scale(MINI.wheel,MINI.wheel,MINI.wheel);
+    w.position.set(w.position.x*MINI.x,y,(w.position.z+asset.offset/asset.scale)*sz);
+  }
+  near.userData.keep=true;root.add(near);
+  root.userData.model='mini';
+  root.userData.fleet={near,far:null,wheels,tint:0};
+  root.userData.p={len:3.6,w:1.6,y0:0,y1:1.47,block:true,top:[[0,.4,1.47],[.4,2.7,1.47],[2.7,3.6,.95]]};
+  equip(root,1.8,[],wheels[0].position.y,0,.53,.77,.8,0);
+  return root;
+}
+// Отдельные куски кузова (связные по вершинам): рейлинги — длинные узкие и выше крыши.
+function dropParts(g) {
+  const p=g.attributes.position, ix=g.index?g.index.array:Uint32Array.from({length:p.count},(_,i)=>i), up=new Map(), id=new Int32Array(p.count);
+  const par=[], find=a=>{while(par[a]!==a)a=par[a]=par[par[a]];return a;};
+  for(let i=0;i<p.count;i++){const k=Math.round(p.getX(i)*2000)+','+Math.round(p.getY(i)*2000)+','+Math.round(p.getZ(i)*2000);let n=up.get(k);if(n===undefined){n=par.length;par.push(n);up.set(k,n);}id[i]=n;}
+  for(let i=0;i<ix.length;i+=3){const a=find(id[ix[i]]);par[find(id[ix[i+1]])]=a;par[find(id[ix[i+2]])]=a;}
+  const box=new Map();
+  for(let i=0;i<ix.length;i++){const v=ix[i],k=find(id[v]);let b=box.get(k);if(!b)box.set(k,b={min:[9,9,9],max:[-9,-9,-9],n:0});b.n++;[p.getX(v),p.getY(v),p.getZ(v)].forEach((c,j)=>{b.min[j]=Math.min(b.min[j],c);b.max[j]=Math.max(b.max[j],c);});}
+  const bad=new Set();
+  for(const [k,b] of box){const s=b.max.map((v,j)=>v-b.min[j]), side=Math.min(Math.abs(b.min[0]),Math.abs(b.max[0]))+.0, letter=s[0]<.07&&s[1]<.07;
+    if(b.min[1]>1.38 && s[0]<.3 && Math.abs(b.min[0]+b.max[0])>.7)bad.add(k);                  // рейлинги
+    if(letter && b.max[2]<-2.05 && (b.min[1]>.89 || b.min[1]>.7&&side>.3))bad.add(k);      // надписи сзади
+    if(b.min[2]>1.7 && (b.max[1]<.79 && b.min[1]>.335 && !(b.min[0]>-.27&&b.max[0]<.27&&b.max[1]<.54) || letter && b.min[1]>.76))bad.add(k);   // большая решётка и надпись спереди
+  }
+  g.setIndex([...ix].filter((_,i)=>!bad.has(find(id[ix[i-i%3]]))));
+}
+
 export function makeFleetCar(key,plain=false) {
   const asset=models.get(key);
   if(!asset) return null;
