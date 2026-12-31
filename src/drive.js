@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import { ride } from './rides.js';
 const css = `
-#drive {position:absolute;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:4;pointer-events:none;display:none;width:min(34%,140px);height:9px;border-radius:9px;background:#0009;border:1px solid #ffffff80;overflow:hidden}
+#drive {position:absolute;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:1;pointer-events:none;display:none;width:min(34%,140px);height:9px;border-radius:9px;background:#0009;border:1px solid #ffffff80;overflow:hidden}
 #drive.on {display:block}
 #drive i {display:block;height:100%;width:100%;background:#43d68c;transform-origin:left;transition:transform .25s,background .25s}
 #game.driving #guard {display:none!important}
+#pause:not([hidden])~#drive {display:none}
 `;
 export function createDrive(root) {
   const style = document.createElement('style'); style.textContent = css; document.head.appendChild(style);

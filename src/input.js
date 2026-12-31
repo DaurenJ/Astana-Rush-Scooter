@@ -76,10 +76,10 @@ export function createInput(el, onDouble = () => {}) {
   let last=null, lx=0, ly=0, moveT=0, heldT=0, holding=false;
   el.addEventListener('pointerdown',e=>{
     if(id!==null || !e.isPrimary || e.button!==0 || e.target.closest('button,input,textarea,select'))return;
-    scale=Math.max(1,Math.min(el.clientWidth,el.clientHeight*.65));
+    scale=Math.max(1,el.clientWidth>el.clientHeight ? Math.max(360,el.clientHeight*.9) : Math.min(el.clientWidth,el.clientHeight*.65));
     axisY=false;px0=e.clientX;py0=e.clientY;steering=false;id=e.pointerId; sx=lx=e.clientX; sy=ly=e.clientY; fired=false; downT=moveT=e.timeStamp;
     last=null; heldT=0; holding=false;
-    threshold=Math.max(16,Math.min(CFG.swipeMin,el.clientWidth*.056))*SWIPE[swipeSense()];
+    threshold=Math.max(16,Math.min(CFG.swipeMin,Math.min(el.clientWidth,el.clientHeight)*.056))*SWIPE[swipeSense()];
     el.setPointerCapture?.(id);
     e.preventDefault();
   });

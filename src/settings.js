@@ -51,7 +51,7 @@ async function setFs(on) {
   try {
     if (on && !isFs()) {
       await (de.requestFullscreen ? de.requestFullscreen({ navigationUI: 'hide' }) : de.webkitRequestFullscreen());
-      try { await screen.orientation?.lock?.('portrait'); } catch { /* */ }
+      try { await screen.orientation?.lock?.(document.querySelector('#game.wide') ? 'landscape' : 'portrait'); } catch { /* */ }
     } else if (!on && isFs()) await (document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen());
   } catch { /* */ }
 }

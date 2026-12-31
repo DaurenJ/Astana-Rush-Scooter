@@ -5,6 +5,7 @@ import { createInput } from './input.js';
 import { RIDES, ride, rideId, chooseRide } from './rides.js';
 import { createDrive, createSkid } from './drive.js';
 import { feel } from './feel.js';
+import { createTurn, wideView } from './view.js';
 import { createCoinFly, countUp, confetti } from './juice.js';
 import { updateActors } from './lod.js';
 import { createWarmer } from './warm.js';
@@ -1459,9 +1460,11 @@ var baseFov;
 function resize() {
   const safe = telegram?.viewport();
   const vw = safe?.width ?? innerWidth, vh = safe?.height ?? innerHeight;
-  // телефон — весь экран; компьютер — вертикальная колонка 9:16 по центру
-  const cw = vw / vh > 9 / 16 ? Math.round(vh * 9 / 16) : vw;
+  // телефон — весь экран, стоя и боком; компьютер — колонка 9:16, а по кнопке ⟳ — тоже во всю ширину
+  const wide = vw / vh > 1.2 && wideView();
+  const cw = wide ? vw : vw / vh > 9 / 16 ? Math.round(vh * 9 / 16) : vw;
   if (W === cw && H === vh) return;
+  root.classList.toggle('wide', wide);
   const wasSized = W > 0 && H > 0;
   root.style.width = cw + 'px';
   root.style.height = vh + 'px';
@@ -1470,12 +1473,13 @@ function resize() {
   camera.aspect = W / H;
   // держим одинаковую ширину обзора дороги на любом экране
   const v = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(CFG.hfov / 2)) / camera.aspect);
-  camera.fov = baseFov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(v), 50, 90);
+  camera.fov = baseFov = wide ? CFG.wideFov : THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(v), 50, 90);
   camera.updateProjectionMatrix();
   if (wasSized) { perf.resetClock(); last = performance.now(); }
 }
 addEventListener('resize', resize);
 addEventListener('astana:tg-resize', resize);
+createTurn(root, resize);
 resize();
 
 let camX = 0, camY = CFG.camHeight, camGround = 0, camTarget = 0, lowT = 0, camFly = 0;
@@ -1534,9 +1538,9 @@ function updateCamera(dt) {
   if(railUntil)camY=Math.min(camY,lrt.ceiling(player.st.distance));
   else if(avenue.classic && !railGrace){const q=landmarks.turnNear(player.st.distance,46);if(q)camY=Math.min(camY,6.3+6*THREE.MathUtils.smoothstep(Math.abs(q.s+20-player.st.distance),24,46));}   // под дугой LRT
   const sh = corner.reduced.matches ? 0 : shake * shake * 0.35;
-  camera.position.set(camX + (Math.random() - 0.5) * sh, camY - landingDip + (Math.random() - 0.5) * sh, CFG.camBack + onRoof * 1.2 + speedView*.42 + rideView * 2);
+  camera.position.set(camX + (Math.random() - 0.5) * sh, camY - landingDip + (Math.random() - 0.5) * sh, CFG.camBack + onRoof * 1.2 + speedView*.42 + rideView * (W > H ? 2.7 : 2) + (W > H ? .6 : 0));
   camera.lookAt(camX * THREE.MathUtils.lerp(0.6+0.4*centerView,1,chaseK) + (1-chaseK)*(avenue.yard ? avenue.yardCenter * 0.4 : avenue.wide ? avenue.center * 0.4 : 0), CFG.camLookHeight + camGround + jumpY * (0.25 + 0.47 * camFly), -CFG.camLookAhead - onRoof * 3);
-  camera.rotateX(THREE.MathUtils.degToRad(CFG.camTilt));
+  camera.rotateX(THREE.MathUtils.degToRad(CFG.camTilt - (W > H ? 5 : 0)));
   if(bankView)camera.rotateZ(-bankView*.013);
   if(Math.abs(camYaw)>.001)camera.rotateOnWorldAxis(UP,-camYaw*.24);
   if (turnYaw) camera.rotateOnWorldAxis(UP, turnYaw);       // поворот в боковую улицу
