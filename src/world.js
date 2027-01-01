@@ -1122,7 +1122,7 @@ export function createWorld(scene) {
   const crowdBlocked=(side,s)=>clearFn(side,s,'stroll') || stops.some(stop=>stop.side===side &&
     stop.obj.visible && Math.abs(dNow-stop.obj.position.z-s)<BAY.end+5);
   function resetWalks(d){
-    crowd.reset(d,crowdBlocked);
+    crowd.reset(d);
     resetSnow();
     if(d===0)lastCourierSnow=-Infinity;
     lastCenter=d<1 ? 8+(cast.length-1)*7.5 : d+14+(cast.length-1)*walkSpacing;
@@ -1325,7 +1325,7 @@ export function createWorld(scene) {
     }
     if (dz !== 0) { bendWalks(); plant(); }
     stroll(dt,quality,runnerX,cheering,boost,running);
-    crowd.update(dt,d,quality,crowdX,crowdBlocked,running);
+    crowd.update(dt,d,quality,crowdX,crowdBlocked,running,runnerX,speed);crowd.weather(wet,lampStrength===1);
     updateSnow(dt,runnerX,runnerY,running);
   }
   // новый забег или новая карта зон — пересчитать видимость всех объектов
@@ -1459,7 +1459,7 @@ export function createWorld(scene) {
   function medianClear(distance){
     return !dividers.some(p=>p.obj.visible && Math.abs(p.obj.position.z+distance)<.95);
   }
-  return { paving, syncBatches: batcher.sync, installEngineer, walkers, traffic, roofSource, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween, get snowHitCount(){return snowHits;}, get snowStats(){return {throws:snowThrows,courier:courierThrows,hits:snowHits,active:snowPairs.filter(p=>p.ball.visible||p.phase==='burst').length}} };
+  return { crowd, paving, syncBatches: batcher.sync, installEngineer, walkers, traffic, roofSource, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween, get snowHitCount(){return snowHits;}, get snowStats(){return {throws:snowThrows,courier:courierThrows,hits:snowHits,active:snowPairs.filter(p=>p.ball.visible||p.phase==='burst').length}} };
 }
 
 

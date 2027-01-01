@@ -51,9 +51,9 @@ export const REAL_PEOPLE = {
 };
 const R_KIND = {};
 export function addRealPerson(name, gltf, hero) {
-  const c = Object.fromEntries(convertClips(hero.animations, hero.scene, gltf.scene, ['idle', 'give', 'wave', 'walk']).map((x) => [x.name, x]));
+  const c = Object.fromEntries(convertClips(hero.animations, hero.scene, gltf.scene, ['idle', 'give', 'wave', 'walk', 'run']).map((x) => [x.name, x]));
   gltf.scene.traverse((o) => { if (o.isMesh) { o.geometry.userData.shared = true; o.material.envMapIntensity = .5; } });
-  Q[name] = { scene: gltf.scene, clips: { Walk: c.walk, Idle: c.idle, SitDown: c.idle, Wave: c.wave, Walk_Carry: c.give }, k: 1, y0: 0, meshy: true, real: true };
+  Q[name] = { scene: gltf.scene, clips: { Walk: c.walk, Idle: c.idle, SitDown: c.idle, Wave: c.wave, Walk_Carry: c.give, Run: c.run }, k: 1, y0: 0, meshy: true, real: true };
   for (const k in REAL_PEOPLE) if (REAL_PEOPLE[k].includes(name)) (R_KIND[k] ||= []).push(name);
 }
 const Q_KIND = {
@@ -431,16 +431,19 @@ function animateCitizen(g,root,q,kind,anim,t,mixer,initial) {
     else {out.set(-.21,.96,.22);g.localToWorld(out);}
     return out;
   }
-  return {street,wait,greet,receive,treat,snowThrow,snowHand};
+  // кадр движения для толпы (crowd.js): имя и доля пути от 0 до 1
+  const clipOf=name=>q.clips[name]||q.clips.Walk;
+  const shot=(name,u)=>pose(clipOf(name),u*clipOf(name).duration);
+  return {street,wait,greet,receive,treat,snowThrow,snowHand,shot,clipTime:name=>clipOf(name).duration};
 }
 
-function makeQ(kind, anim, t) {
+function makeQ(kind, anim, t, model) {
   const base=kind==='girl'?'woman':schoolBase(kind);
   const meshy = (M_KIND[base] || []).filter((n) => Q[n]);
   const other = (Q_KIND[base] || Q_KIND.man).filter((n) => Q[n]);
   const names = R_KIND[kind] || (meshy.length ? meshy : other);
   if (!names.length) return null;
-  const q = Q[names[(Math.random() * names.length) | 0]];
+  const q = R_KIND[kind]?.includes(model) ? Q[model] : Q[names[(Math.random() * names.length) | 0]];
   if (!q.clips.Walk || !q.clips.Idle) return null;
   const root = skClone(q.scene);
   const recol = {};
@@ -510,9 +513,9 @@ function roleMat(role, color) {
 }
 
 // kind: 'man' | 'woman' | 'youth' | 'elder' | undefined (случайно); anim: имя анимации
-export function makePed({ kind, anim = 'walk', t = 0 } = {}) {
+export function makePed({ kind, anim = 'walk', t = 0, model } = {}) {
   kind ||= pick(['man','woman','girl','youth','woman','man','elder']);
-  const q = makeQ(kind,anim,t);
+  const q = makeQ(kind,anim,t,model);
   if (q) return q;
   if (!src) return null;
   const school=pupil(kind);
