@@ -76,11 +76,11 @@ export function createDrive(root) {
   const press = e => fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, dir: 0, timer: 0, at: e.timeStamp, steer: 0, way: 0, arrow: !!e.target.closest('.pad') });
   // Двойное нажатие где угодно, кроме стрелок. Стучишь дальше — каждое следующее ещё +1.
   let tapAt = -1e9;
-  const tapped = (e, f) => { if (CFG.autoGas) { if (way === 'finger' && !f.steer && !f.arrow && e.type === 'pointerup' && e.timeStamp - f.at < 650 && Math.hypot(e.clientX - f.x, e.clientY - f.y) < 14) hop += e.clientX < root.getBoundingClientRect().left + root.clientWidth / 2 ? -1 : 1; return; }   // короткое нажатие слева или справа — соседняя полоса
+  const tapped = (e, f) => { if (CFG.autoGas) return;
     if (f.dir || f.arrow || f.steer || e.type !== 'pointerup' || e.timeStamp - f.at > 350 || Math.hypot(e.clientX - f.x, e.clientY - f.y) > 18) return; if (e.timeStamp - tapAt < 430) shift(1); tapAt = e.timeStamp; };
   const lift = e => { const f = fingers.get(e.pointerId); if (f) { tapped(e, f); clearInterval(f.timer); clearTimeout(f.timer); fingers.delete(e.pointerId); } };
   // Руль пальцем: сколько метров прошёл палец с прошлого кадра. Дрожь в обратную сторону до 2 точек не считаем.
-  let slid = 0, hop = 0;                             // hop — нажатия слева/справа: на сколько полос перейти
+  let slid = 0;
   function steerBy(e, f) {
     const dx = e.clientX - f.x, dir = Math.sign(dx); if (!dir || dir !== f.way && Math.abs(dx) < 2) return;
     const w = root.clientWidth, h = root.clientHeight, span = w > h ? Math.max(360, h * .9) : Math.min(w, h * .65);
@@ -143,11 +143,11 @@ export function createDrive(root) {
       still = gear ? 0 : still + dt; const v = Math.round(speed * 3.6);
       if (v !== shown) { shown = v; digits.textContent = v; }
       tipT += dt; if (!CFG.autoGas) tip.classList.toggle('on', swipes < 3 && tipT < 12 || still > 3);
-      const dx = slid, hops = hop; slid = hop = 0;
+      const dx = slid; slid = 0;
       if (CFG.autoGas && !held.brake) {
         born += dt; pace += (PACE1 - pace) * dt / (RISE * .45);
         tip.classList.toggle('on', born < 7);
-        return { dx, hops, brake: false, target: Math.min(cap, pace, boxed === null || speed < 1 ? 9 : Math.max(.12, k * boxed / speed)), turn: (held.right ? 1 : 0) - (held.left ? 1 : 0) };
+        return { dx, brake: false, target: Math.min(cap, pace, boxed === null || speed < 1 ? 9 : Math.max(.12, k * boxed / speed)), turn: (held.right ? 1 : 0) - (held.left ? 1 : 0) };
       }
       return { dx, brake: !!held.brake, target: held.brake ? 0 : Math.min(cap, STEP[gear] * 1.1), turn: (held.right ? 1 : 0) - (held.left ? 1 : 0) };
     },
@@ -158,8 +158,8 @@ export function createDrive(root) {
     hurt() { pace = Math.max(PACE0, pace - .22); },
     match(k) { cap = Math.min(cap, Math.max(0, k)); },
     near(text) { nearBox.textContent = text; nearBox.classList.remove('go'); void nearBox.offsetWidth; nearBox.classList.add('go'); },
-    reset() { gear = 0; shift(2, false); still = 0; cap = 9; tipT = 0; slid = hop = 0; pace = PACE0; born = 0; },
-    show(v) { const p = v && !!ride().road, arrows = p && way === 'arrows'; if (arrows !== shownArrows) { shownArrows = arrows; left.el.classList.toggle('on', arrows); right.el.classList.toggle('on', arrows); if (!arrows) { left.free(); right.free(); } } if (way !== shownWay) { shownWay = way; root.classList.toggle('finger', way === 'finger'); } if (p !== pads) { pads = p; brake.el.classList.toggle('on', p && !CFG.autoGas); root.classList.toggle('autogas', CFG.autoGas); brake.el.firstChild.textContent = t('ТОРМОЗ'); meter.classList.toggle('on', p); if (!p) tip.classList.remove('on'); else { tip.innerHTML = CFG.autoGas ? '<b>↔</b>' + t(way === 'finger' ? 'веди пальцем или нажимай слева и справа' : 'нажимай стрелки') : (way === 'finger' ? '<b>↔</b>' + t('веди пальцем — руль') + '<br>' : '') + '<b>⇈</b>' + t('двойное нажатие — быстрее') + '<br><b>↓</b>' + t('свайп вниз — медленнее'); meter.lastChild.textContent = t('км/ч'); } free(); } if (v === on) return; on = v; box.classList.toggle('on', v); root.classList.toggle('driving', v); },
+    reset() { gear = 0; shift(2, false); still = 0; cap = 9; tipT = 0; slid = 0; pace = PACE0; born = 0; },
+    show(v) { const p = v && !!ride().road, arrows = p && way === 'arrows'; if (arrows !== shownArrows) { shownArrows = arrows; left.el.classList.toggle('on', arrows); right.el.classList.toggle('on', arrows); if (!arrows) { left.free(); right.free(); } } if (way !== shownWay) { shownWay = way; root.classList.toggle('finger', way === 'finger'); } if (p !== pads) { pads = p; brake.el.classList.toggle('on', p && !CFG.autoGas); root.classList.toggle('autogas', CFG.autoGas); brake.el.firstChild.textContent = t('ТОРМОЗ'); meter.classList.toggle('on', p); if (!p) tip.classList.remove('on'); else { tip.innerHTML = CFG.autoGas ? '<b>↔</b>' + t(way === 'finger' ? 'веди пальцем — руль' : 'нажимай стрелки') : (way === 'finger' ? '<b>↔</b>' + t('веди пальцем — руль') + '<br>' : '') + '<b>⇈</b>' + t('двойное нажатие — быстрее') + '<br><b>↓</b>' + t('свайп вниз — медленнее'); meter.lastChild.textContent = t('км/ч'); } free(); } if (v === on) return; on = v; box.classList.toggle('on', v); root.classList.toggle('driving', v); },
     draw(health) { const h = Math.max(0, Math.round(health)); if (h !== hp) { hp = h; bar.style.transform = `scaleX(${h / 100})`; bar.style.background = h > 55 ? '#43d68c' : h > 28 ? '#ffc22e' : '#ff4d40'; } },
   };
 }

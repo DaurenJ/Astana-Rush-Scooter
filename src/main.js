@@ -1900,10 +1900,6 @@ function step(real) {
   const wheel=input.wheel();
   drive.show(state==='run');
   pedals=state==='run' && ride().road && !railUntil ? drive.read(real,speed,track.leadGap,track.boxed(speed),gasK) : null;
-  // нажатие слева или справа — ровно в середину соседней полосы (считаем от той, куда уже едем)
-  if(pedals?.hops){const st=player.st,at=st.aim??st.x,d=st.distance,way=Math.sign(pedals.hops);let to=at;
-    for(let n=Math.abs(pedals.hops);n--;){let best=null;for(let l=-5;l<=2;l++){const x=laneX(l,d);if((x-to)*way>.9&&(best===null||(x-best)*way<0))best=x;}if(best!==null)to=best;}
-    pedals.dx+=to-at;}
   if(pedals){wheel.dx=pedals.dx;wheel.stop=false;if(pedals.turn)wheel.keys=pedals.turn;}      // у машины свой палец: src/drive.js
   if(!locked && !railUntil && player.st.stumbleT<=0){
     player.st.control={...wheel,canCross:()=>lrt.crossingClear(player.st.distance,player.st.distance+(speed+1)*.23) && world.medianClear(speed*.11)};
