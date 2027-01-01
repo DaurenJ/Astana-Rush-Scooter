@@ -798,7 +798,7 @@ export function createTrack(scene) {
     for(const o of obstacles){
       if(o.type==='walker' || o.p.w<1.2 || !o.crowd && Math.abs(o.x-laneX(o.lane,o.s))>1.9)continue;   // автобус в кармане не мешает
       lists.get(o.lane)?.push(o);
-      if(o.shift && o.shift.u<.6)lists.get(o.shift.source)?.push(o);
+      if(o.shift && o.shift.u<.6 && o.shift.source!==o.lane)lists.get(o.shift.source)?.push(o);
     }
     for(const l of lists.values())l.sort((a,b)=>a.s-b.s);
     if(!empty && alive){
@@ -844,6 +844,7 @@ export function createTrack(scene) {
         let lim=free;
         const lead=l[i+1];
         if(lead)lim=Math.min(lim,Math.max(0,(lead.vs||(lead.v?-lead.v:0))+(lead.s-nose-o.want)*1.1),Math.max(0,(lead.s-nose-.7)*6));
+        if(lane===1 && letOut.right && nose<letOut.right.s+1 && nose>letOut.right.s-34)lim=Math.min(lim,Math.max(0,(letOut.right.s-6-nose)*.7));   // пропускаем автобус с остановки
         // игрок впереди — для них такая же машина
         if(nose<d-1.2 && Math.abs(px-o.x)<o.p.w/2+.95)lim=Math.min(lim,Math.max(0,myV+(d-1.85-nose-8.5)*.7),Math.max(0,(d-1.85-nose-.6)*6));   // подальше: не закрывает нам обзор
         // игрок лезет в эту полосу: кто сзади — придерживает и пускает, кто рядом — проезжает вперёд
@@ -861,45 +862,103 @@ export function createTrack(scene) {
       for(const o of lists.get(lane)){
         if(!o.crowd||o.hurt)continue;
         const inWay=Math.abs(px-o.x)<o.p.w/2+.9 && o.s>d+4 && o.s<d+55;
-        let want=inWay?.35:1;if(front && o.s-front.s-front.p.len<9)want=Math.min(want,front.soft);
-        o.soft=(o.soft??1)+(want-(o.soft??1))*(1-Math.exp(-dt*(want<(o.soft??1)?3.5:1.2)));front=o;
+        let want=inWay?.35:1;if(lane===-4 && letOut.left && o!==letOut.left && o.s>letOut.left.s+letOut.left.p.len-1 && o.s<letOut.left.s+letOut.left.p.len+45)want=.15;if(front && o.s-front.s-front.p.len<9)want=Math.min(want,front.soft);
+        o.soft=(o.soft??1)+(want-(o.soft??1))*(1-Math.exp(-dt*(want<(o.soft??1)?3.5:o.slow?.5:1.2)));front=o;
       }
     }
     for(const o of obstacles){
       if(!o.crowd||o.hurt)continue;
-      if(o.k>0){o.vs=-o.k*base*(o.soft??1);o.slows=o.soft<.8;o.move=o.vs*dt;continue;}
+      if(o.k>0){o.vs=-o.k*base*(o.soft??1);o.slows=o.soft<.8;o.move=o.vs*dt;if(o.shift)glide(o,dt,px,d);else dodge(o,d,px);steer(o,dt);continue;}
       const go=o.limT===time?o.lim:0, was=o.vs;
-      o.vs+=Math.max(-16*dt,Math.min(5*dt,go-o.vs));if(o.vs>go+3)o.vs=go+3;if(o.vs<0)o.vs=0;
+      o.vs+=Math.max(-16*dt,Math.min((o.slow?2.4:5)*dt,go-o.vs));if(o.vs>go+3)o.vs=go+3;if(o.vs<0)o.vs=0;
       if(o.limT===time && o.lim===0 && o.vs<1)o.vs=0;
       o.slows=o.vs<was-.02*dt*60*.05 || o.vs<1;
       o.move=o.vs*dt;
-      if(o.shift)glide(o,dt);
+      if(o.shift)glide(o,dt,px,d);
+      steer(o,dt);
       if(!o.behind && o.s+o.p.len<d-1.9){o.behind=true;if(o.met){passed++;if(Math.abs(o.x-px)<o.p.w/2+1.85 && Math.abs(o.x-px)>o.p.w/2+.6 && myV-o.vs>3)close++;}}
       else if(!o.met && o.s>d+2)o.met=true;               // обгон считаем только у тех, кто был впереди
     }
     changeT-=dt;
-    if(changeT<=0){changeT=rnd(2.2,4.2)-difficulty(d);tryShift(d,px);}
+    if(changeT<=0){changeT=rnd(1.1,2.1)-.4*difficulty(d);tryShift(d,px);}
+    departures(d,px,dt);
   }
-  // Попутная перестраивается: поворотник, потом плавно в соседнее окно.
+  // ---------- траектории ----------
+  // Машина едет по кривой: сдвиг вбок зависит от пройденных метров, а не от времени, поэтому стоя никто вбок не ползёт,
+  // а кузов всегда повёрнут туда, куда едет. Сначала поворотник, потом манёвр.
+  function setPath(o,to,len,wait=.7){
+    o.shift={source:o.lane,from:o.x,to,len,wait,u:0,run:0,t:0};
+  }
+  function glide(o,dt,px,d){
+    const m=o.shift, dir=Math.sign(m.to-m.from)||1;
+    m.t+=dt;
+    o.obj.userData.turnSignal=m.t%.52<.34?(o.k<0?-dir:dir):0;
+    if(m.wait>0){m.wait-=dt;return;}
+    m.run+=Math.abs(o.move);m.u=Math.min(1,m.run/m.len);
+    const u=m.u;
+    // игрок занял место, куда машина собралась, — возвращается в свою полосу
+    if(!m.back && u<.45 && o.k<0 && o.s<d+5 && o.s+o.p.len>d-4 && Math.abs(px-m.to)<2){
+      const lane=m.source;o.shift={source:o.lane,from:o.x,to:laneX(lane,o.s),len:12,wait:0,u:0,run:0,t:m.t,back:true};o.lane=lane;return;
+    }
+    o.x=m.from+(m.to-m.from)*u*u*u*(10-15*u+6*u*u);
+    if(u>=1){o.shift=null;o.obj.userData.turnSignal=0;}
+  }
+  // свободно ли место в полосе: впереди запас, сзади никто быстрый не набегает
+  function gapFor(o,lane,front,back){
+    return !lists.get(lane).some(q=>q!==o&&!q.hurt&&q.s<o.s+o.p.len+front&&q.s+q.p.len>o.s-back-Math.max(0,(q.vs||0)-(o.vs||0))*1.3);
+  }
+  const room=(o,lane)=>{let best=60;for(const q of lists.get(lane))if(q!==o&&q.s>o.s+1)best=Math.min(best,q.s-o.s-o.p.len);return best;};
+  // Попутные сами ищут, где быстрее: упёрся в медленного и рядом свободнее — перестраивается.
   function tryShift(d,px){
-    const pool=obstacles.filter(o=>o.crowd&&o.k<0&&!o.hurt&&!o.shift&&o.type==='car'&&o.s>d+9&&o.s<d+75);
-    for(let n=0;n<5&&pool.length;n++){
-      const o=pool[Math.random()*pool.length|0], to=o.lane+(Math.random()<.5?-1:1);
-      if(to<-1||to>1)continue;
-      if(lists.get(to).some(q=>q!==o&&q.s<o.s+o.p.len+2.2&&q.s+q.p.len>o.s-2.2))continue;
-      if(Math.abs(laneX(to,o.s)-px)<2 && o.s-d<22+myV*.6)continue;    // перед самым носом не подрезает
-      o.shift={source:o.lane,from:o.x,to:laneX(to,o.s)+rnd(-.14,.14),u:-.55,t:0};o.lane=to;
-      return;
+    if(obstacles.filter(o=>o.shift&&o.k<0).length>=3)return;
+    const pool=obstacles.filter(o=>o.crowd&&o.k<0&&!o.hurt&&!o.shift&&o.type==='car'&&o.s>d+9&&o.s<d+95&&o.vs>2);
+    let pick=null,best=8;
+    for(const o of pool){
+      const here=room(o,o.lane);
+      for(const to of [o.lane-1,o.lane+1]){
+        if(to<-1||to>1||!gapFor(o,to,3,2.5))continue;
+        if(Math.abs(laneX(to,o.s)-px)<2 && o.s-d<22+myV*.6)continue;    // перед самым носом не подрезает
+        const gain=Math.min(45,room(o,to))-Math.min(45,here)+(to<o.lane?3:0)+rnd(-6,10);
+        if(gain>best){best=gain;pick=[o,to];}
+      }
+    }
+    if(pick){const [o,to]=pick;setPath(o,laneX(to,o.s)+rnd(-.14,.14),9+o.vs*1.3);o.lane=to;}
+  }
+  // Встречный видит игрока в своей полосе: если рядом пусто — объезжает, иначе просто тормозит
+  function dodge(o,d,px){
+    if(o.asked||o.shift||o.type!=='car'||intent||Math.abs(px-o.x)>o.p.w/2+.7||o.s<d+46||o.s>d+84)return;
+    o.asked=true;if(Math.random()<.35)return;
+    const to=[o.lane-1,o.lane+1].filter(l=>l>=-4&&l<=-2&&Math.abs(laneX(l,o.s)-px)>1.9&&!lists.get(l).some(q=>q!==o&&!q.hurt&&q.s<o.s+o.p.len+14&&q.s+q.p.len>o.s-26))[0];
+    if(to===undefined)return;
+    setPath(o,laneX(to,o.s),15,.12);o.lane=to;
+  }
+  // Автобус постоял на остановке, закрыл двери и выезжает в поток. Перед самым игроком не трогается.
+  let letOut={};                                            // кому уступают: попутный ряд и встречный
+  function departures(d,px,dt){
+    letOut={};
+    for(const o of obstacles){
+      if(o.type!=='bus'||o.crowd||o.hurt||o.v||o.k||o.stopAt!==undefined&&o.s<o.stopAt)continue;
+      const left=o.x<-8, ahead=o.s-d, lane=left?-4:1;
+      o.dwell??=Math.random()<.75?rnd(1.2,3.8):Infinity;
+      if(ahead>126||(o.dwell-=dt)>0||o.dwell===Infinity)continue;
+      if(o.boarding>0&&o.dwell>-3.5){o.boarding-=dt;continue;}          // последний пассажир у двери
+      o.obj.userData.setStopped(false);
+      o.closed=true;o.obj.userData.turnSignal=time%.62<.36?1:0;      // левый поворотник
+      const near=left ? Math.abs(px-laneX(-4,o.s))<2.4&&ahead>-14&&ahead<95 : ahead>-o.p.len-5&&ahead<Math.max(26,myV*1.5);
+      const busy=lists.get(lane).some(q=>q!==o&&!q.hurt&&(left ? q.s+q.p.len>o.s-5&&q.s<o.s+o.p.len+12+Math.abs(q.vs||0)*1.4 : q.s+q.p.len>o.s-4-Math.max(0,(q.vs||0)-1.5)*1.3&&q.s<o.s+o.p.len+4));
+      if(!near)letOut[left?'left':'right']=o;
+      if(near||busy)continue;
+      o.crowd=o.lateTraffic=true;o.lane=lane;o.k=left?.4:-.43;o.vs=0;o.soft=0;o.slow=true;o.want=rnd(6,9);o.wob=1;o.move=0;o.bay=true;
+      setPath(o,laneX(lane,o.s),24,0);
     }
   }
-  function glide(o,dt){
-    const m=o.shift, dir=Math.sign(m.to-m.from);
-    m.t+=dt;m.u+=dt/1.25*Math.min(1,o.vs/2.5+(m.u<0?1:0));
-    o.obj.userData.turnSignal=m.t%.52<.34?-dir:0;
-    const u=THREE.MathUtils.clamp(m.u,0,1);
-    o.x=m.from+(m.to-m.from)*u*u*u*(10-15*u+6*u*u);
-    o.obj.rotation.y=Math.PI-dir*.13*16*u*u*(1-u)*(1-u);
-    if(u>=1){o.shift=null;o.obj.rotation.y=Math.PI;o.obj.userData.turnSignal=0;}
+  // Кузов смотрит вдоль своей траектории; в полосе водитель чуть «дышит», а не едет по линейке
+  function steer(o,dt){
+    const fwd=o.k<0, go=Math.abs(o.move);
+    if(!o.shift)o.x+=Math.cos(time*.55+o.wob*90)*.055*dt*Math.min(1,go/dt/7);
+    const dx=o.x-(o.was??o.x);o.was=o.x;
+    const slope=Math.abs(dx)>.15?0:THREE.MathUtils.clamp(dx/Math.max(go,2*dt),-.32,.32), rest=fwd?Math.PI:0, goal=rest+(fwd?-1:1)*Math.atan(slope);
+    o.obj.rotation.y+=(goal-o.obj.rotation.y)*(1-Math.exp(-dt*9));
   }
   // мягкий контакт: толкнули в бампер — машина чуть откатилась, никто не улетает
   function bump(o,ahead){if(o.crowd&&o.k<0){if(ahead)o.s=Math.max(o.s,ahead);o.vs=Math.max(o.vs||0,myV+.6);}}
@@ -1698,7 +1757,7 @@ export function createTrack(scene) {
 
   reset();
   // автобусы, которые уже стоят у остановки с открытыми дверями, — толпа в них садится (crowd.js)
-  const atStop=()=>obstacles.filter(o=>o.type==='bus' && !o.crowd && !o.hurt && !o.v && !o.k && (o.stopAt===undefined || o.s>=o.stopAt));
+  const atStop=()=>obstacles.filter(o=>o.type==='bus' && !o.crowd && !o.hurt && !o.closed && !o.v && !o.k && (o.stopAt===undefined || o.s>=o.stopAt));
   return { atStop, set cruise(v) { cruise = v; }, set intent(v) { intent = v; }, bump, get passed() { return passed; }, get close() { return close; }, get leadGap() { return leadGap; }, get leadV() { return leadV; }, get clogs() { return clogs; }, addGate, fling, takeFright, clearVehicles, stopsNear: (a, b) => stopsBetween(a, b).length > 0, busStops, clearAhead,  setToyCheck(fn){toyAt=fn;}, warmTraffic, stock:()=>[...Object.values(pools).flat(),...Object.values(powerPool).flat()], setRoofSource(fn){roofSource=fn;}, setDropSource(fn){dropAt=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }
 

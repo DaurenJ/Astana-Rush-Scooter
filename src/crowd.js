@@ -201,7 +201,7 @@ export function createCrowd(scene) {
   // дверь ближе всего к человеку у стоящего автобуса
   function door(p, buses, xOf) {
     let best = null, near = 16;
-    for (const o of buses) if (o.x * p.side > 0 || p.side < 0 && o.x < -8) for (const u of [.2, .52, .84]) { const s = o.s + o.p.len * u, e = Math.abs(s - p.s); if (e < near) { near = e; best = { s, off: p.side * (o.x + p.side * 1.3 - xOf(p.side)) }; } }
+    for (const o of buses) if (o.x * p.side > 0 || p.side < 0 && o.x < -8) for (const u of [.2, .52, .84]) { const s = o.s + o.p.len * u, e = Math.abs(s - p.s); if (e < near) { near = e; best = { o, s, off: p.side * (o.x + p.side * 1.3 - xOf(p.side)) }; } }
     return best;
   }
   function reset(d) { served[1] = served[-1] = null; for (const p of people) p.live = false; far[1] = far[-1] = d + 3; on = true; }
@@ -240,8 +240,10 @@ export function createCrowd(scene) {
       const danger = road && moving && speed > 3 && ahead > -4 && ahead < Math.max(13, speed * 1.5) && p.side * (x - px) < (p.stop === null ? 1.9 : 1.5) && !(p.stop !== null && p.off >= p.line - .3) && p.side * px > p.side * base - 3.2;
       if (danger) { p.scared = true; p.stare = rnd(1, 2.4); } else if (p.scared) { p.stare -= dt; if (p.stare < 0) { p.scared = false; p.act = p.calm; } }
       if (p.stop !== null && moving && !p.scared && p.ready < 99 && ahead < 100) {
+        if (p.bus && !api.buses.includes(p.bus.o)) { p.bus = null; p.calm = 'idle'; p.ready = Infinity; }   // уехал без него
         if (!p.bus) { const at = door(p, api.buses, xOf); if (at && (p.ready -= dt) < 0) { p.bus = at; p.calm = 'walk'; } }
         else {
+          p.bus.o.boarding = .3;
           const ds = p.bus.s - p.s, dx = p.bus.off - p.off, way = Math.hypot(ds, dx);
           if (way < .3) { p.live = false; continue; }          // вошёл
           const go = Math.min(1, 1.25 * dt / way); p.s += ds * go; p.off += dx * go; p.offV = 0; p.turn += Math.atan2(Math.sin(Math.atan2(p.side * dx, -ds) - p.turn), Math.cos(Math.atan2(p.side * dx, -ds) - p.turn)) * (1 - Math.exp(-dt * 6));

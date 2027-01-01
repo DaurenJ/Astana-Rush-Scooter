@@ -805,6 +805,8 @@ function makeBus() {
   const rearBlink = new THREE.Mesh(lampGeo(.088), blinkM); rearBlink.position.set(-1.14, 1.64, -BUS_L / 2 - .02);
   const blinkers = [rearBlink, box(0.04, 0.07, 0.16, blinkM, -BUS_W / 2 - 0.01, 1.08, BUS_L / 2 - 1.7)];
   blinkers.forEach((b) => g.add(b));
+  const leftM = blinkM.clone(), rearLeft = new THREE.Mesh(lampGeo(.088), leftM); rearLeft.position.set(1.14, 1.64, -BUS_L / 2 - .02);   // левый: выезжает с остановки
+  g.add(rearLeft, box(0.04, 0.07, 0.16, leftM, BUS_W / 2 + 0.01, 1.08, BUS_L / 2 - 1.7));
   let stopped = false;
   g.userData.setStopped = (on) => {
     stopped = g.userData.stopped = on;
@@ -815,7 +817,7 @@ function makeBus() {
   };
   g.userData.tick = (t) => {
     g.userData.indicator=(stopped || g.userData.arriving) && Math.sin(t*8)>0;
-    blinkM.emissiveIntensity=g.userData.indicator?1.4:0;
+    blinkM.emissiveIntensity=g.userData.indicator?1.4:0;leftM.emissiveIntensity=g.userData.turnSignal>0?1.4:0;
   };
   g.userData.livery = key;
   return g;
