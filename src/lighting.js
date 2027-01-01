@@ -1,3 +1,4 @@
+import { straight, heading } from './bend.js';
 import { ride } from './rides.js';
 import { uploadInstances } from './perf.js';
 import { weatherState } from './weather.js';
@@ -96,6 +97,7 @@ export function rimLight(object) {
 const W = 2048, H = 512, horizon = H * 0.8;
 // Небо для дешёвых отражений (лак машин, стёкла): верх, горизонт, земля и сила.
 // Общие uniform-объекты: шейдеры читают их сами, без пересборки программ.
+let skyDome = null;
 export const skyReflection = {
   uEnvTop: { value: new THREE.Color(0x7fc1ef) },
   uEnvHorizon: { value: new THREE.Color(0xdcedfa) },
@@ -260,7 +262,7 @@ function makeSky(scene,onSky) {
     new THREE.MeshBasicMaterial({map:texture,side:THREE.BackSide,fog:false,toneMapped:false,depthWrite:false})
   );
   dome.renderOrder=-100;
-  dome.name='Astana sky';
+  dome.name='Astana sky';straight(dome.material);skyDome=dome;
   scene.add(dome);
   const field=cloudField();
   const layer=document.createElement('canvas');
@@ -423,5 +425,5 @@ export function createLighting(scene,sun,hemi,renderer,range) {
     sun.target.position.set(x,0,-3);
     sun.position.copy(sun.target.position).add(direction);
   }
-  return {set,follow,contacts,scroll(d){skyReflection.uEnvShift.value=d%2640;backdrop.scroll(d);},backdrop};
+  return {set,follow,contacts,scroll(d){skyReflection.uEnvShift.value=d%2640;if(skyDome)skyDome.rotation.y=-heading();backdrop.scroll(d);},backdrop};
 }

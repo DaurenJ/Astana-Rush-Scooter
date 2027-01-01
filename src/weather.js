@@ -1,5 +1,6 @@
 // Астанинская зима: иногда забег выпадает на снегопад — серое небо,
 // белые газоны, сугробы у бордюров, заснеженные кроны и падающий снег.
+import { straight } from './bend.js';
 import * as THREE from 'three';
 import { CFG } from './config.js';
 import { frame, param, rnd } from './extrasState.js';
@@ -101,14 +102,14 @@ export function createWeather(scene) {
   }
   const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ size: 1.6, color: 0xffffff, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85 }));
+  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ size: 1.6, color: 0xffffff, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85 })); straight(stars.material);
   stars.visible = false;
   scene.add(stars);
   const moonC = document.createElement('canvas'); moonC.width = moonC.height = 128;
   { const g = moonC.getContext('2d'); const gr = g.createRadialGradient(64, 64, 20, 64, 64, 64);
     gr.addColorStop(0, 'rgba(255,250,230,1)'); gr.addColorStop(0.45, 'rgba(255,248,220,1)'); gr.addColorStop(0.5, 'rgba(255,245,210,0.35)'); gr.addColorStop(1, 'rgba(255,245,210,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }
-  const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(moonC), fog: false, depthWrite: false }));
+  const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(moonC), fog: false, depthWrite: false })); straight(moon.material);
   moon.scale.setScalar(70); moon.position.set(-140, 170, -380); moon.visible = false;
   scene.add(moon);
 
@@ -154,7 +155,7 @@ export function createWeather(scene) {
   // storm.k (0…1) доступен снаружи как weather.blizzard — для плотности препятствий и звука.
   const STORM=17, storm={k:0,t:-1,wait:0,near:0,far:0,color:new THREE.Color(),was:new THREE.Color()};
   const veil=new THREE.Mesh(new THREE.PlaneGeometry(700,420),
-    new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,fog:false,depthWrite:false,toneMapped:false}));
+    new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,fog:false,depthWrite:false,toneMapped:false})); straight(veil.material);
   veil.visible=false; veil.renderOrder=-50; veil.position.set(0,60,-80); scene.add(veil);
   function endStorm(){
     if(storm.k>0&&scene.fog){ scene.fog.near=storm.near; scene.fog.far=storm.far; scene.fog.color.copy(storm.was); }

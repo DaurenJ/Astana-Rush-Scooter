@@ -2,6 +2,7 @@
 // Это плоские щиты, а не здания: один вызов отрисовки и ~360 треугольников на весь город.
 // Всё движение — в шейдере (сдвиг по пройденному пути), процессор меняет одно число за кадр.
 // Глубина прижата к самому дальнему краю, поэтому щит никогда не закроет настоящее здание.
+import { BEND, U, bendAt } from './bend.js';
 import * as THREE from 'three';
 
 const CELL = 128, TALL = 256, SPAN = 720, AHEAD = 560;
@@ -73,16 +74,18 @@ export function createBackdrop(scene) {
   quad.instanceCount = look.length / 2;
   const u = {
     uMap: { value: atlas() }, uD: { value: 0 }, uNight: { value: 0 }, uDepth: { value: .5 },
-    uHaze: { value: new THREE.Color() }, uTint: { value: new THREE.Color() },
+    uHaze: { value: new THREE.Color() }, uTint: { value: new THREE.Color() }, uBend: { value: U },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms: u, transparent: true, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide,
     vertexShader: `
-      attribute vec4 aPlace; attribute vec2 aLook; uniform float uD;
+      attribute vec4 aPlace; attribute vec2 aLook; uniform float uD; uniform vec4 uBend;
       varying vec2 vUv; varying vec3 vInfo;
       void main(){
         float z = mod(aPlace.y + uD, ${SPAN}.0) - ${AHEAD}.0;
-        vec3 base = vec3(aPlace.x, 0., z);
+        vec4 bendW = vec4(0., 0., z, 1.);
+        ${BEND}
+        vec3 base = vec3(aPlace.x + bendX, 0., z);                  // дальний город стоит вдоль той же дороги
         vec2 to = normalize(base.xz - cameraPosition.xz);          // щит всегда лицом к камере
         vec3 p = base + vec3(-to.y, 0., to.x) * position.x * aPlace.z;
         p.y = position.y * aPlace.w;
@@ -121,7 +124,7 @@ export function createBackdrop(scene) {
   tower.name = 'Baiterek ahead'; tower.position.set(-7, 82, -660); tower.renderOrder = -89; tower.frustumCulled = false; scene.add(tower);
   return {
     mesh, tower,
-    scroll(d) { u.uD.value = ((d % SPAN) + SPAN) % SPAN; },
+    scroll(d) { u.uD.value = ((d % SPAN) + SPAN) % SPAN; tower.position.x = -7 + bendAt(420) * 1.5; },   // Байтерек — там, куда ведёт дорога
     tone(haze, tint, night, wet) {
       u.uHaze.value.set(haze); u.uTint.value.set(tint);
       tower.material.uniforms.uFar.value = wet ? .55 : night ? .12 : .2; tower.material.uniforms.uGlow.value = night ? .75 : 0;

@@ -1,5 +1,6 @@
 // Astana Rush — этап 1: дорога, персонаж, бег, полосы, прыжок, подкат, камера.
 import * as THREE from 'three';
+import { setBend, bendAt, cutLong } from './bend.js';   // раньше всех материалов
 import { CFG, avenue, laneX, bayOffset, hardStage, latePressure, ONCOMING, guardRecoveryTime, mistakePenalty, coinTimeAt } from './config.js';
 import { createInput } from './input.js';
 import { RIDES, GARAGE, ride, rideId, chooseRide, lastCar } from './rides.js';
@@ -267,6 +268,7 @@ player.setOutfit(outfitById(progress.outfit));   // образ из гардер
 const input = createInput(root, () => {});
 // вождение: gasK — доля обычной скорости (газ сам, удар сбрасывает), health — целость транспорта, %
 const drive = createDrive(root);
+let bendK = 1, cutT = 0;
 let paidHundred = 0, nearSeen = 0, nearRow = 0, nearT = 0, walkK = 1, overtook = 0, pedals = null, cruise = 0;            // педали машины; cruise — с какой скоростью ехали бы на полном газу (по ней едет поток)
 let feltLane = null, feltAir = false, gasK = 1, health = 100, skidT = 0, scrapeT = 0, gasView = 0, skid = null;
 const delivery = createDelivery(scene);
@@ -1593,6 +1595,7 @@ function updateCamera(dt) {
   camera.rotateX(THREE.MathUtils.degToRad(CFG.camTilt - (W > H ? 5 : 0)));
   if(bankView)camera.rotateZ(-bankView*.013);
   if(Math.abs(camYaw)>.001)camera.rotateOnWorldAxis(UP,-camYaw*.24);
+  {const b=Math.atan2(bendAt(42),42);if(Math.abs(b)>.0005)camera.rotateOnWorldAxis(UP,-b*.9);}      // смотрим в поворот дороги
   if (turnYaw) camera.rotateOnWorldAxis(UP, turnYaw);       // поворот в боковую улицу
   player.object.rotation.y = turnYaw * 0.7;
   const turning=dv.phase==='corner';
@@ -1629,6 +1632,8 @@ function updateCamera(dt) {
   corner.pass(corner.reduced.matches ? 0 : u,side,weather.night);
   // тень следует за персонажем
   lighting.follow(player.st.x);
+  bendK+=((railUntil||turnYaw||avenue.classic?0:1)-bendK)*(1-Math.exp(-dt*1.5));setBend(player.st.distance,bendK);
+  if(cutT--<0){cutT=20;cutLong(scene);}            // новые длинные стены и плиты режем, чтобы гнулись плавно
   lighting.scroll(player.st.distance);
   const ts=player.st;
   tazy.update(dt,{d:ts.distance,x:ts.x,y:ts.y,ground:ts.ground,speed,quality:perf.level,running:state==='run'&&speed>2,obstacles:track.obstacles,

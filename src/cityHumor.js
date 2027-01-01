@@ -1,3 +1,4 @@
+import { bendAt } from './bend.js';
 // Rare, optional city moments. No meshes, physics changes, or penalty for ignoring them.
 const titles = {
   wind:'💨 В Астане даже ветер спешит на работу!',
@@ -218,7 +219,7 @@ export function createStreetTalk(node,point,english,onRadio){
     step=scene.length;                                // длинная сценка выключена: читать на бегу некогда
   }
   function project(obj,car,camera){
-    point.copy(obj.position);point.y+=car?1.68:1.93;point.project(camera);
+    point.copy(obj.position);point.y+=car?1.68:1.93;point.x+=bendAt(-point.z);point.project(camera);
     return Math.abs(point.x)<.95 && point.z<1 && point.z>0 && point.y<.45 && point.y>-.22;
   }
   function update(dt,allowed,walkers,obstacles,camera,w,h,speed){
@@ -227,7 +228,7 @@ export function createStreetTalk(node,point,english,onRadio){
       if(age>=2.15){stop();return;}
       const {left,person}=reaction;
       camera.updateMatrixWorld();
-      person.getWorldPosition(point);point.y+=1.98;point.project(camera);
+      person.getWorldPosition(point);point.y+=1.98;point.x+=bendAt(-point.z);point.project(camera);
       const attached=age<1 && person.visible && point.z>0 && point.z<1 && Math.abs(point.x)<1;
       const x=attached?(1+point.x)*.5:(left ? .21 : .79);
       const edge=Math.max(.025,Math.min(.595,x-.19));
