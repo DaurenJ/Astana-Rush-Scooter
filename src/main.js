@@ -1853,7 +1853,7 @@ function crash(hit,side){
     ghostT=.3;gasK*=R.road?.88:.6;if(!hole)track.fling(hit,dir*rnd(1.5,3.5),speed*1.25+3,true);
     collisionFeedback({kind:'trip',force:.7,shake:R.road?.22:.42,buzz:24});
   }else{
-    ghostT=1;gasK=Math.min(gasK,.24);player.shove(hit,2.6);track.fling(hit,dir*2.6,speed*.8,false);
+    ghostT=1;gasK=Math.min(gasK,.24);drive.hurt();player.shove(hit,2.6);track.fling(hit,dir*2.6,speed*.8,false);
     collisionFeedback({kind:hit.p.len>7?'heavy':'car',force:.7+.3*hard,shake:.75*hard+.15,buzz:60});
   }
   return null;
@@ -1899,7 +1899,11 @@ function step(real) {
   }
   const wheel=input.wheel();
   drive.show(state==='run');
-  pedals=state==='run' && ride().road && !railUntil ? drive.read(real,speed,track.leadGap) : null;
+  pedals=state==='run' && ride().road && !railUntil ? drive.read(real,speed,track.leadGap,track.boxed(speed),gasK) : null;
+  // нажатие слева или справа — ровно в середину соседней полосы (считаем от той, куда уже едем)
+  if(pedals?.hops){const st=player.st,at=st.aim??st.x,d=st.distance,way=Math.sign(pedals.hops);let to=at;
+    for(let n=Math.abs(pedals.hops);n--;){let best=null;for(let l=-5;l<=2;l++){const x=laneX(l,d);if((x-to)*way>.9&&(best===null||(x-best)*way<0))best=x;}if(best!==null)to=best;}
+    pedals.dx+=to-at;}
   if(pedals){wheel.dx=pedals.dx;wheel.stop=false;if(pedals.turn)wheel.keys=pedals.turn;}      // у машины свой палец: src/drive.js
   if(!locked && !railUntil && player.st.stumbleT<=0){
     player.st.control={...wheel,canCross:()=>lrt.crossingClear(player.st.distance,player.st.distance+(speed+1)*.23) && world.medianClear(speed*.11)};
