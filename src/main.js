@@ -205,6 +205,7 @@ const routeParams=new URLSearchParams(location.search);
 const firstVenue=({pizza:'PIZZA',doner:'DÖNER',client:'client'})[routeParams.get('venue')];
 const fixedStopDemo=!!firstVenue||['crossing','rival','locker','bridge','skyline','lrt'].some(k=>routeParams.has(k));
 function deliveryS(k) {
+  if (!CFG.orders) return 1e8 + k * 800;            // заказов нет: прилавок бесконечно далеко
   while (dvPlan.length <= k) {
     const prev=dvPlan.at(-1)??0;
     let s = dvPlan.length ? prev + CFG.deliveryEvery : rookie.runs===0 && !fixedStopDemo ? 900 : CFG.deliveryFirst;
@@ -219,6 +220,7 @@ function deliveryS(k) {
 }
 // есть ли точка доставки в окне [s - after, s + before] (для трассы и расстановки)
 function deliveryNear(s, before, after) {
+  if (!CFG.orders) return false;
   // Точки строго возрастают. Не пересматриваем весь пройденный маршрут.
   const min = s - after, max = s + before;
   let lo = 0, hi = dvPlan.length;
@@ -264,7 +266,7 @@ player.setOutfit(outfitById(progress.outfit));   // образ из гардер
 const input = createInput(root, () => {});
 // вождение: gasK — доля обычной скорости (газ сам, удар сбрасывает), health — целость транспорта, %
 const drive = createDrive(root);
-let nearSeen = 0, nearRow = 0, nearT = 0, walkK = 1, overtook = 0, pedals = null, cruise = 0;            // педали машины; cruise — с какой скоростью ехали бы на полном газу (по ней едет поток)
+let paidHundred = 0, nearSeen = 0, nearRow = 0, nearT = 0, walkK = 1, overtook = 0, pedals = null, cruise = 0;            // педали машины; cruise — с какой скоростью ехали бы на полном газу (по ней едет поток)
 let feltLane = null, feltAir = false, gasK = 1, health = 100, skidT = 0, scrapeT = 0, gasView = 0, skid = null;
 const delivery = createDelivery(scene);
 const inspector = createInspector(scene);
@@ -288,7 +290,7 @@ const events = createEvents({
     bonus: (t, bad) => showBonus(t, bad), small: showSmall, warn,
     baursak: () => collectBaursak(true),
     dance: () => dance('toy', .35),
-    sarqyt: () => { dv.sarqyt = true; audio.coin(8); updateEarn(true); showBonus(t('Сарқыт! Отнеси клиенту: +{0}', money(SARQYT_PAY))); },
+    sarqyt: () => { if(!CFG.orders){finds+=SARQYT_PAY;updateEarn(true);audio.coin(8);return;} dv.sarqyt = true; audio.coin(8); updateEarn(true); showBonus(t('Сарқыт! Отнеси клиенту: +{0}', money(SARQYT_PAY))); },
     fine: speedFine,
     flash: () => { replay(hud.flash,'on'); },
     sms: (from, text) => {
@@ -665,7 +667,7 @@ function warn(text) { notices.push(text,{now:true}); }
 const cue=hud.dvHint, cueArrow=cue.querySelector('b'), cueText=cue.querySelector('span');
 const cueMeters=cue.querySelector('strong'), cueBar=cue.querySelector('i');
 const clockBar=$('clockRail').firstElementChild;
-root.classList.toggle('notime',!CFG.timer);
+root.classList.toggle('notime',!CFG.timer);root.classList.toggle('noorders',!CFG.orders);root.classList.toggle('noword',!CFG.letters);
 let displaySeconds=-1;
 // Азарт: проскочил в последний миг мимо машины или приземлил трюк — деньги и серия до ×5.
 // Ускорение по двойному нажатию: без перезарядки. Нажал ещё раз на бегу — отсчёт начинается заново.
@@ -752,6 +754,7 @@ const cornerPivot = new THREE.Vector3();
 const orderView=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-.4);
 const stops=[];
 function directOrder(k){
+  if(!CFG.orders)return false;
   while(stops.length<=k){
     const i=stops.length;
     stops.push(!fixedStopDemo&&landmarks.mallAt(deliveryS(i)) ? true : i===0 && firstVenue ? firstVenue==='client' : i===0 && rivalDemo ? false : i>=2 && stops[i-1]===stops[i-2] ? !stops[i-1] : Math.random()<.5);
@@ -770,6 +773,7 @@ function randomRoad(first=false){
   return mode;
 }
 function firstStop(){
+  if(!CFG.orders){dv.left=false;dv.locker=false;return;}
   stops.length=0;
   dv.left=avenue.classic && new URLSearchParams(location.search).has('crossing') ? true : Math.random()<.5;
   setStopKind();
@@ -830,6 +834,13 @@ function deliverySeconds(d){
   return Math.round(Math.min(CFG.deliveryTime,(.8-.12*latePressure(d))*travel)*(ride().road?CFG.jamOrder:1));
 }
 function updateDelivery(dt) {
+  if(!CFG.orders){
+    dv.phase='idle';dv.slow=1;corner.approach(false,1,0,999);delivery.update(dt,1e8,0,BAGS[0],BAGS[0],false);
+    // деньги за дорогу: тихо, по сотне метров
+    const hundred=Math.floor(player.st.distance/100);
+    if(state==='run' && hundred>paidHundred){dv.earned+=(hundred-paidHundred)*CFG.payMetres;paidHundred=hundred;updateEarn();}
+    return;
+  }
   const d = player.st.distance, s = deliveryS(dv.k), ahead = s - d;
   const left = !!dv.left;
   const locker=!!dv.locker, direct = locker || directOrder(dv.k);
@@ -1097,6 +1108,7 @@ function speedFine(){
   return paid;
 }
 function renderWord(){
+  if(!CFG.letters)return;
   $('word').classList.toggle('begun',track.letterIndex>0);
   $('word').replaceChildren(...[...track.word].map((c,i)=>{
     const tag=document.createElement('b');
@@ -1231,7 +1243,7 @@ function gameOver() {
   clearRunTimers();notices.clear();
   $('oTitle').innerHTML = endReason === 'time' ? th('Уақыт бітті!') : th('Забег окончен');
   $('oCause').innerHTML = causeText();
-  $('oDeliv').textContent = dv.count;
+  $('oDeliv').textContent = dv.count; $('oDeliv').parentNode.style.display = CFG.orders ? '' : 'none';
   root.classList.remove('rookie');
   const summary=$('orderSummary');
   if(summary)summary.innerHTML=dv.count?th('Лучшая серия {0} · Срочные {1} · VIP {2}',dv.bestStreak,dv.expressDone,dv.vipDone):'';
@@ -1266,13 +1278,14 @@ function gameOver() {
   missionDone(progress.report('dist', dist, true));
   missionDone(progress.report('earn', dv.earned, true));
   missionDone(progress.report('deliv', dv.count, true));
+  missionDone(progress.report('over', overtook, true));
   missionDone(progress.report('coins', track.coins));
   const gain = runTotal();
   const previous=progress.career;
   const previousMedals=progress.medals || [];
   const locked=OUTFITS.filter(o=>o.goal&&!progress.owns(o.id));
   const levelReward = progress.addWallet(gain,{record,meters:dist,deliveries:dv.count,
-    express:dv.expressDone,vip:dv.vipDone,chain:dv.bestStreak}) || 0;
+    express:dv.expressDone,vip:dv.vipDone,chain:dv.bestStreak,over:overtook}) || 0;
   const career=progress.career;
   const dailyReward = dist >= 300 ? progress.claimDaily() : 0;
   const bonus = runMissions.reduce((a, m) => a + m.reward, 0);
@@ -1404,7 +1417,7 @@ function restart() {
 let calmRun = false, killer = null;
 function setCalm(on) { calmRun = on; root.classList.toggle('calmRun', on); }
 function lessonStep() {
-  if (calmRun && deliveryS(0) - player.st.distance < 260) { setCalm(false); timeLeft = CFG.timeStart; lastTick = -1; }
+  if (calmRun && (!CFG.orders || deliveryS(0) - player.st.distance < 260)) { setCalm(false); timeLeft = CFG.timeStart; lastTick = -1; }
   if (rookie.runs < 2 && dv.k === 0 && dv.phase === 'approach' && !dv.taught) {
     dv.taught = true;
     warn(t('Заказ! Встань на тротуар {0} — получишь деньги', dv.left ? '←' : '→'));
@@ -1430,7 +1443,7 @@ function resetRun() {
   world.refresh(0);
   input.clear();
   state = 'run'; deadT = 0; runT = 0; speed = CFG.speedStart;
-  gasK = ride().road ? .55 : .9; nearSeen=nearRow=0; drive.reset(); health = 100; camYaw = 0;  skid?.reset();
+  gasK = ride().road ? .55 : .9; nearSeen=nearRow=paidHundred=0; drive.reset(); health = 100; camYaw = 0;  skid?.reset();
   timeLeft = CFG.timeStart; endReason = 'crash';
   audio.click(); audio.music('run');
   Object.assign(dv, { left: false, switched: false, k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, earned: 0, taught: false });
@@ -2038,7 +2051,7 @@ function step(real) {
   shake = Math.max(shake, railway.update(dt, { d: player.st.distance, speed, state, busy: avenue.wide || events.busy() || !!railUntil || dv.phase !== 'idle' }));
   if(state==='run'){
     const n=ride().road?track.passed-overtook:0;
-    if(n>0){overtook+=n;timeLeft+=n*CFG.passTime;const e=$(CFG.timer?'ovt':'timer');e.textContent='🚗 '+overtook;e.classList.remove('up');void e.offsetWidth;e.classList.add('up');}
+    if(n>0){overtook+=n;if(!CFG.orders){dv.earned+=n*CFG.payPass;updateEarn();}timeLeft+=n*CFG.passTime;const e=$(CFG.timer?'ovt':'timer');e.textContent='🚗 '+overtook;e.classList.remove('up');void e.offsetWidth;e.classList.add('up');}
     // обгон впритык: деньги и серия, пока не заденешь или не отстанешь на 4 секунды
     nearT-=dt;if(nearT<=0)nearRow=0;
     if(ride().road && track.close>nearSeen){

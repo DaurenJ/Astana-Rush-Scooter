@@ -23,7 +23,8 @@ const price = (u, lv) => lv === 0 && u.first ? u.first : Math.round(u.base * Mat
 const POOL = [
   { id: 'deliv', run: true, goal: [3, 4, 5, 6], text: (n) => t(n < 5 ? 'Доставь {0} заказа за забег' : 'Доставь {0} заказов за забег', n), reward: 8000 },
   { id: 'dist', run: true, goal: [1500, 2000, 2500, 3200], text: (n) => t('Пробеги {0} м за забег', n), reward: 7000 },
-  { id: 'earn', run: true, goal: [25000, 40000, 60000], text: (n) => t('Заработай {0} за забег', fmt(n)), reward: 9000 },
+  { id: 'earn', run: true, goal: CFG.orders ? [25000, 40000, 60000] : [5000, 8000, 12000], text: (n) => t('Заработай {0} за забег', fmt(n)), reward: 9000 },
+  { id: 'over', run: true, goal: [25, 40, 60], text: (n) => t('Обгони {0} машин за забег', n), reward: 8000 },
   { id: 'coins', run: false, goal: [150, 250, 400], text: (n) => t('Собери {0} монет за день', n), reward: 6000 },
   { id: 'scooter', run: false, goal: [2, 3], text: (n) => t('Прокатись на самокате или велосипеде {0} раза', n), reward: 6000 },
   { id: 'energy', run: false, goal: [2, 3], text: (n) => t('Выпей энергетик или кумыс {0} раза', n), reward: 7000 },
@@ -32,7 +33,7 @@ const POOL = [
   { id: 'baursak', run: false, goal: [2, 4], text: (n) => t('Съешь {0} тарелки бауырсаков', n), reward: 5000 },
 ];
 // без монет на дороге задания про монеты и «Кэшбэк» не выдаём
-const playable = (m) => CFG.coins || !['coins', 'cashback'].includes(m.id);
+const playable = (m) => (CFG.coins || !['coins', 'cashback'].includes(m.id)) && (CFG.orders ? m.id !== 'over' : m.id !== 'deliv') && !(m.id === 'earn' && !CFG.orders && m.goal > 12000);
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 // задания дня одинаковы весь день: случайность от даты
 function seeded(seed) { let s = 0; for (const c of seed) s = (s * 31 + c.charCodeAt(0)) >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
@@ -59,16 +60,16 @@ for (const m of S.missions) if (!m.done && !playable(m)) { const n = POOL.find((
 
 // Старый заработок уже учтён в уровне. Не выдаём за него награду второй раз.
 const count = n => Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
-const C = S.career = {runs:0,meters:0,deliveries:0,express:0,vip:0,chain:0,...S.career};
+const C = S.career = {over:0,runs:0,meters:0,deliveries:0,express:0,vip:0,chain:0,...S.career};
 for(const k of Object.keys(C)) C[k]=count(C[k]);
-const titles = [[1,'Новичок'],[3,'Городской курьер'],[5,'Эксперт доставки'],[8,'Мастер маршрутов'],[10,'Легенда Астаны']];
+const titles = [[1,'Новичок'],[3,'Городской курьер'],[5,CFG.orders?'Эксперт доставки':'Мастер обгона'],[8,'Мастер маршрутов'],[10,'Легенда Астаны']];
 const xp = () => Math.floor(count(S.totalEarned)/100)+Math.floor(C.meters/20)+50*C.deliveries;
 const tier = () => 1+Math.floor(Math.sqrt(xp()/250));
 let passportComplete = false;
 const unlocks = {
   passport:()=>passportComplete,
-  esil:()=>C.deliveries>=5,
-  tulpar:()=>C.chain>=4,
+  esil:()=>C.deliveries>=5||!CFG.orders&&C.meters>=5000,
+  tulpar:()=>C.chain>=4||!CFG.orders&&C.over>=200,
   capital:()=>tier()>=10,
   nauryz:()=>S.nauryz===true
 };
@@ -77,8 +78,9 @@ const weeklyGoals = [
   ['meters','Пробеги {0} м',10000,12000],
   ['express','Срочные доставки вовремя',4,15000],
   ['vip','Выполни VIP-заказы',2,15000],
-  ['chain','Доставь подряд за забег',3,10000]
-].filter(([key])=>CFG.timer||key!=='express');
+  ['chain','Доставь подряд за забег',3,10000],
+  ['over','Обгони {0} машин',300,15000]
+].filter(([key])=>CFG.orders ? key!=='over' && (CFG.timer||key!=='express') : key==='meters'||key==='over');
 const weeklyExtra=18000;
 function currentWeek(){
   const id=weekId();
@@ -108,8 +110,10 @@ const medals=[
   ['💎','Особый клиент','vip',5],
   ['🔥','Без промаха','chain',6],
   ['🏃','Марафонец','meters',42195],
-  ['🏙️','Знаток столицы','deliveries',100]
-].filter(m=>CFG.timer||m[2]!=='express');
+  ['🏙️','Знаток столицы','deliveries',100],
+  ['🚗','Первый обгон','over',1],
+  ['🔥','Король трафика','over',1000]
+].filter(m=>CFG.orders ? m[2]!=='over' && (CFG.timer||m[2]!=='express') : m[2]==='meters'||m[2]==='over');
 if(!Array.isArray(S.history))S.history=[];
 const listeners = [];
 export const progress = {
@@ -157,7 +161,7 @@ export const progress = {
   },
   get history(){
     return S.history.slice(0,10).map(x=>({
-      date:count(x?.date),meters:count(x?.meters),deliveries:count(x?.deliveries),
+      date:count(x?.date),meters:count(x?.meters),deliveries:count(x?.deliveries),over:count(x?.over),
       gain:count(x?.gain),record:x?.record===true
     }));
   },
@@ -175,12 +179,13 @@ export const progress = {
     const before=this.courierLevel;
     if(run && (count(run.meters)||count(run.deliveries))){
       recordWeek(run);
-      S.history.unshift({date:Date.now(),meters:count(run.meters),deliveries:count(run.deliveries),
+      S.history.unshift({date:Date.now(),meters:count(run.meters),deliveries:count(run.deliveries),over:count(run.over),
         gain:count(n),record:run.record===true});
       if(S.history.length>10)S.history.length=10;
       C.runs++;
       C.meters+=count(run.meters);
       C.deliveries+=count(run.deliveries);
+      C.over+=count(run.over);
       C.express+=count(run.express);
       C.vip+=count(run.vip);
       C.chain=Math.max(C.chain,count(run.chain));

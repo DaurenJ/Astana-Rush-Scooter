@@ -67,7 +67,7 @@ export function createShop(root, { onUpgrade, onWear } = {}) {
   for (const b of shop.querySelectorAll('.tabs button')) b.onclick = () => { tab = b.dataset.tab; renderShop(); };
   function careerSections(list){
     const badges=progress.medals||[], runs=progress.history||[];
-    const labels={meters:'Дистанция',deliveries:'Доставки',chain:'Лучшая серия',express:'Срочные',vip:'VIP'};
+    const labels={over:'Обгоны',meters:'Дистанция',deliveries:'Доставки',chain:'Лучшая серия',express:'Срочные',vip:'VIP'};
     const section=(title,count)=>{
       const d=el('<details class="careerSection"><summary>'+t(title)+' · '+count+'</summary></details>');
       list.appendChild(d);
@@ -80,12 +80,12 @@ export function createShop(root, { onUpgrade, onWear } = {}) {
       award.appendChild(row);
     }
     const history=section('История',runs.length+'/10');
-    history.appendChild(el('<p class="careerRule">'+th(runs.length?'Дистанция · доставки · заработок без наград':'Заверши первый забег')+'</p>'));
+    history.appendChild(el('<p class="careerRule">'+th(runs.length?CFG.orders?'Дистанция · доставки · заработок без наград':'Дистанция · обгоны · заработок без наград':'Заверши первый забег')+'</p>'));
     for(const r of runs){
       const date=new Date(r.date);
       const row=el('<div class="careerRow"><span></span><b></b></div>');
       row.firstChild.textContent=date.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'})+' '+date.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
-      row.lastChild.textContent=(r.record?'🏆 ':'')+r.meters+' '+t('м')+' · 📦 '+r.deliveries+' · '+progress.fmt(r.gain);
+      row.lastChild.textContent=(r.record?'🏆 ':'')+r.meters+' '+t('м')+(CFG.orders?' · 📦 '+r.deliveries:' · 🚗 '+r.over)+' · '+progress.fmt(r.gain);
       history.appendChild(row);
     }
   }
@@ -103,15 +103,15 @@ export function createShop(root, { onUpgrade, onWear } = {}) {
     careerSections(list);
     const rows=[
       ['Забеги',fmt(c.runs)],['Дистанция',fmt(c.meters)+' '+t('м')],
-      ['Доставки',fmt(c.deliveries)],['Срочные',fmt(c.express)],['VIP',fmt(c.vip)],
-      ['Лучшая серия',fmt(c.chain)],['Заработано',progress.fmt(c.earned)]
+      ...(CFG.orders?[['Доставки',fmt(c.deliveries)],['Срочные',fmt(c.express)],['VIP',fmt(c.vip)],
+      ['Лучшая серия',fmt(c.chain)]]:[['Обгоны',fmt(c.over)]]),['Заработано',progress.fmt(c.earned)]
     ];
     for(const [key,value] of rows){
       const row=el('<div class="careerRow"><span>'+th(key)+'</span><b></b></div>');
       row.lastChild.textContent=value;
       list.appendChild(row);
     }
-    list.appendChild(el('<p class="careerRule">'+th('20 м = 1 XP · доставка = 50 XP · 100 ₸ = 1 XP')+'</p>'));
+    list.appendChild(el('<p class="careerRule">'+th(CFG.orders?'20 м = 1 XP · доставка = 50 XP · 100 ₸ = 1 XP':'20 м = 1 XP · 100 ₸ = 1 XP')+'</p>'));
     for(const o of OUTFITS.filter(o=>o.goal)){
       const row=el('<div class="careerRow"><b>'+t(o.name)+'</b><span>'+th(o.goal)+'</span></div>');
       row.firstChild.prepend(progress.owns(o.id)?'✓ ':'🔒 ');

@@ -355,3 +355,8 @@ html[lang="en"] #game #place b {font-size:clamp(19px,6cqw,27px);line-height:1.1;
 /* четыре вида транспорта в один ряд */
 #ridePick {grid-template-columns:repeat(4,minmax(0,1fr))}
 #ridePick button {min-width:0;padding-left:2px;padding-right:2px} #ridePick button span {font-size:clamp(11px,3.1cqw,14px);white-space:nowrap}
+
+/* без заказов и слова */
+#game.noorders #runBar .orderBox,#game.noorders #delivBox {display:none!important}
+#game.noword #word {display:none!important}
+#game.noorders #runBar::before {grid-column:1/2;margin-right:0}

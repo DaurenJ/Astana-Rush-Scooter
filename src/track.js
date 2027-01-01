@@ -460,6 +460,7 @@ export function createTrack(scene) {
        obstacles.some(o=>o.lane===lane && !o.k && o.s<at+2 && o.s+o.p.len>at-2))return;
     if(rookie.level(at)<2)return;
     const note=at>=nextNote;
+    if(!note && !CFG.letters)return;
     if(!note && (at<nextLetter || powers.some(p=>p.type==='letter'&&!p.taken)))return;
     const type=note?'note':'letter',obj=powerPool[type].pop() || makeToken(note);
     const roll=Math.random();
