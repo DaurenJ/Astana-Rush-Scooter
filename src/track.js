@@ -767,7 +767,7 @@ export function createTrack(scene) {
   // Каждая полоса живёт сама: у неё своя скорость, машины держат дистанцию за передней, поэтому окна между ними
   // плывут, открываются и закрываются. Проход никто не гарантирует: притормози, дождись окна, влезь.
   // Затор — участок, где попутные еле ползут; за ним поток рассасывается и можно разогнаться.
-  const OWN=[[-1,.62],[0,.52],[1,.43]], CONTRA=[[-4,.5],[-3,.56],[-2,.62]], AHEAD_M=132;
+  const OWN=[[-1,.62],[0,.52],[1,.43]], CONTRA=[[-4,.4],[-3,.4],[-2,.4]], AHEAD_M=132;   // встречка едет ровно: одна скорость, поэтому свободная полоса не захлопывается
   const lists=new Map([...OWN,...CONTRA].map(([l])=>[l,[]]));
   const holeK=d=>difficulty(d);
   let thin=1, intent=0, clogs=[], nextClog=230, changeT=2, passed=0, close=0, myV=0, leadGap=99, leadV=0;
@@ -778,11 +778,21 @@ export function createTrack(scene) {
     o.k=own?-k:k;o.lateTraffic=true;o.crowd=true;o.vs=null;
     o.want=own?(Math.random()<.5?rnd(10,13):rnd(3.2,5)):0;       // дистанция водителя: у каждого четвёртого большая — там и окно
     o.wob=rnd(.92,1.08);o.x+=rnd(-.14,.14);o.move=0;
-    if(!own && Math.random()<.25)o.flash={t:-1,at:rnd(28,42)};
+    if(!own && Math.random()<.7)o.flash={t:-1,at:rnd(28,42)};
     return o;
   }
   const ownGap=d=>Math.random()<.08+.1*holeK(d) ? rnd(8,11) : rnd(27-8*holeK(d),54-18*holeK(d))*thin;
-  const contraGap=d=>Math.random()<.2 ? rnd(5,9) : rnd(27-7*holeK(d),56-18*holeK(d))*thin;
+  const contraGap=d=>rnd(66-14*holeK(d),118-26*holeK(d))*thin;     // встречка пореже: по ней тоже можно ехать
+  // на встречке рядом с любой машиной хотя бы одна полоса из трёх свободна: третью в «стенку» ставим дальше
+  const ROOM=34;
+  function contraSpot(lane,at,len){
+    for(let n=0;n<8;n++){
+      const near=CONTRA.filter(([l])=>l!==lane).map(([l])=>lists.get(l).filter(o=>o.s<at+len+ROOM&&o.s+o.p.len>at-ROOM));
+      if(near.some(q=>!q.length))return at;
+      at=Math.min(...near.map(q=>Math.max(...q.map(o=>o.s+o.p.len))))+ROOM+.5;
+    }
+    return at;
+  }
   function crowd(d,base,dt,alive,empty,px){
     for(const l of lists.values())l.length=0;
     for(const o of obstacles){
@@ -804,7 +814,8 @@ export function createTrack(scene) {
       edge=Math.max(edge,d+(own?8:45));
       for(;guard++<40;){
         l.next??=own?ownGap(d):contraGap(d);              // просвет выбираем один раз, а не каждый кадр: иначе всегда побеждал самый узкий
-        const at=edge+l.next;if(at>d+AHEAD_M)break;l.next=undefined;
+        // пустая полоса встречки: следующая машина выезжает из тумана
+        let at=edge+l.next;if(!own){if(!last && guard===1)at=Math.min(at,d+AHEAD_M-1);at=contraSpot(lane,at,5);}if(at>d+AHEAD_M)break;l.next=undefined;
         const o=crowdCar(lane,at,k,own);l.push(o);edge=at+o.p.len;
       }
       // сзади подъезжают те, кто едет быстрее нас: стоишь — полоса рядом не пустеет
@@ -844,9 +855,19 @@ export function createTrack(scene) {
         o.lim=o.limT===time?Math.min(o.lim,lim):lim;o.limT=time;
       }
     }
+    // встречный видит нас в своей полосе — притормаживает, даёт время уйти; задний не въезжает в него
+    for(const [lane] of CONTRA){
+      let front=null;
+      for(const o of lists.get(lane)){
+        if(!o.crowd||o.hurt)continue;
+        const inWay=Math.abs(px-o.x)<o.p.w/2+.9 && o.s>d+4 && o.s<d+55;
+        let want=inWay?.35:1;if(front && o.s-front.s-front.p.len<9)want=Math.min(want,front.soft);
+        o.soft=(o.soft??1)+(want-(o.soft??1))*(1-Math.exp(-dt*(want<(o.soft??1)?3.5:1.2)));front=o;
+      }
+    }
     for(const o of obstacles){
       if(!o.crowd||o.hurt)continue;
-      if(o.k>0){o.vs=-o.k*base;o.move=o.vs*dt;continue;}
+      if(o.k>0){o.vs=-o.k*base*(o.soft??1);o.slows=o.soft<.8;o.move=o.vs*dt;continue;}
       const go=o.limT===time?o.lim:0, was=o.vs;
       o.vs+=Math.max(-16*dt,Math.min(5*dt,go-o.vs));if(o.vs>go+3)o.vs=go+3;if(o.vs<0)o.vs=0;
       if(o.limT===time && o.lim===0 && o.vs<1)o.vs=0;

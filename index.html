@@ -25,7 +25,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Astana Rush">
   <meta name="claude:search" content="Astana Rush — мобильный 3D-раннер в духе бесконечного бега по улицам Астаны, этап 1: базовая механика. Парень в голубой худи с жёлтым рюкзаком бежит по трёхполосной дороге, свайпами меняет полосу, прыгает и делает подкат. Вертикальный экран, яркая стилизованная графика.">
-  <script src="./src/telegram-bridge.js?v=63.41"></script>
+  <script src="./src/telegram-bridge.js?v=63.42"></script>
   <style>
     html.telegram-mini-app body { box-sizing:border-box; height:var(--ar-tg-height,100%); padding:var(--ar-tg-top,0px) var(--ar-tg-right,0px) var(--ar-tg-bottom,0px) var(--ar-tg-left,0px); }
     html.telegram-mini-app :is(#loader,#recovery) { inset:var(--ar-tg-top,0px) var(--ar-tg-right,0px) auto var(--ar-tg-left,0px); height:calc(var(--ar-tg-height,100vh) - var(--ar-tg-top,0px) - var(--ar-tg-bottom,0px)); box-sizing:border-box; }
@@ -270,7 +270,7 @@
       #runBar #earnBox.pop {animation:none}
     }
   </style>
-  <link rel="stylesheet" href="./src/interface.css?v=63.41">
+  <link rel="stylesheet" href="./src/interface.css?v=63.42">
   <!-- экран загрузки: виден сразу, пока скачиваются движок, модели и звуки -->
   <style>
     #recovery {position:fixed;inset:0;z-index:999;background:#0f1a2af7;color:white;overflow:auto;text-align:center;font:16px/1.45 system-ui;padding:15vh 20px 20px}
@@ -280,7 +280,7 @@
     #recovery pre {text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;user-select:text}
   </style>
   <section id="recovery" hidden role="alert">
-    <strong>ASTANA RUSH · v63.41</strong><p></p>
+    <strong>ASTANA RUSH · v63.42</strong><p></p>
     <button type="button"></button><button type="button"></button>
     <details><summary></summary><pre></pre></details>
   </section>
@@ -355,7 +355,7 @@
     function notice(kind, error) {
       panel.querySelector('p').textContent = msg[kind];
       const g = window.__game;
-      const details = ['Astana Rush v63.41', 'stage: ' + boot.stage];
+      const details = ['Astana Rush v63.42', 'stage: ' + boot.stage];
       if (g) details.push(g.state + ' / ' + g.avenue.mode + ' / ' + Math.floor(g.player.st.distance) + ' m / q' + g.perf.level);
       if (error) details.push(String(error.stack || error).slice(0, 1600));
       panel.querySelector('pre').textContent = details.join('\n');
@@ -402,105 +402,105 @@
   "imports": {
     "three": "./lib/three.module.min.js",
     "three/addons/": "./lib/jsm/",
-    "./src/audio.js": "./src/audio.js?v=63.41",
-    "./src/motion-sfx.js": "./src/motion-sfx.js?v=63.41",
-    "./src/bake.js": "./src/bake.js?v=63.41",
-    "./src/carsprites.js": "./src/carsprites.js?v=63.41",
-    "./src/cityHumor.js": "./src/cityHumor.js?v=63.41",
-    "./src/city.js": "./src/city.js?v=63.41",
-    "./src/facadeLights.js": "./src/facadeLights.js?v=63.41",
-    "./src/config.js": "./src/config.js?v=63.41",
-    "./src/courier.js": "./src/courier.js?v=63.41",
-    "./src/districts.js": "./src/districts.js?v=63.41",
-    "./src/delivery.js": "./src/delivery.js?v=63.41",
-    "./src/runFx.js": "./src/runFx.js?v=63.41",
-"./src/juice.js": "./src/juice.js?v=63.41",
-"./src/batcher.js": "./src/batcher.js?v=63.41",
-"./src/lod.js": "./src/lod.js?v=63.41",
-"./src/railway.js": "./src/railway.js?v=63.41",
-"./src/warm.js": "./src/warm.js?v=63.41",
-    "./src/energy.js": "./src/energy.js?v=63.41",
-    "./src/slowTime.js": "./src/slowTime.js?v=63.41",
-    "./src/notices.js": "./src/notices.js?v=63.41",
-    "./src/revive.js": "./src/revive.js?v=63.41",
-    "./src/fleet.js": "./src/fleet.js?v=63.41",
-    "./src/events.js": "./src/events.js?v=63.41",
-"./src/paving.js": "./src/paving.js?v=63.41",
-"./src/expo.js": "./src/expo.js?v=63.41",
-    "./src/i18n.js": "./src/i18n.js?v=63.41",
-    "./src/drive.js": "./src/drive.js?v=63.41",
-    "./src/view.js": "./src/view.js?v=63.41",
-    "./src/carkit.js": "./src/carkit.js?v=63.41",
-    "./src/garageCars.js": "./src/garageCars.js?v=63.41",
-    "./src/garage.js": "./src/garage.js?v=63.41",
-    "./src/carkit-surf.js": "./src/carkit-surf.js?v=63.41",
-    "./src/feel.js": "./src/feel.js?v=63.41",
-    "./src/rides.js": "./src/rides.js?v=63.41",
-    "./src/steering.js": "./src/steering.js?v=63.41",
-    "./src/input.js": "./src/input.js?v=63.41",
-    "./src/bully.js": "./src/bully.js?v=63.41",
-    "./src/inspector.js": "./src/inspector.js?v=63.41",
-    "./src/install.js": "./src/install.js?v=63.41",
-    "./src/landmarks.js": "./src/landmarks.js?v=63.41",
-    "./src/plaza.js": "./src/plaza.js?v=63.41",
-    "./src/loadingTop.js": "./src/loadingTop.js?v=63.41",
-    "./src/lbui.js": "./src/lbui.js?v=63.41",
-    "./src/crowd.js": "./src/crowd.js?v=63.41",
-    "./src/leaderboard.js": "./src/leaderboard.js?v=63.41",
-    "./src/astana2.js": "./src/astana2.js?v=63.41",
-    "./src/cities.js": "./src/cities.js?v=63.41",
-    "./src/challenge.js": "./src/challenge.js?v=63.41",
-    "./src/tally.js": "./src/tally.js?v=63.41",
-    "./src/lrt.js": "./src/lrt.js?v=63.41",
-    "./src/backdrop.js": "./src/backdrop.js?v=63.41",
-    "./src/newRunner.js": "./src/newRunner.js?v=63.41",
-    "./src/flora.js": "./src/flora.js?v=63.41",
-    "./src/goods.js": "./src/goods.js?v=63.41",
-    "./src/taxiLook.js": "./src/taxiLook.js?v=63.41",
-    "./src/trucks.js": "./src/trucks.js?v=63.41",
-    "./src/rookie.js": "./src/rookie.js?v=63.41",
-    "./src/save.js": "./src/save.js?v=63.41",
-    "./src/photo.js": "./src/photo.js?v=63.41",
-    "./src/story.js": "./src/story.js?v=63.41",
-    "./src/tazy.js": "./src/tazy.js?v=63.41",
-    "./src/lighting.js": "./src/lighting.js?v=63.41",
-    "./src/cityExtras.js": "./src/cityExtras.js?v=63.41",
-    "./src/extrasState.js": "./src/extrasState.js?v=63.41",
-    "./src/festive.js": "./src/festive.js?v=63.41",
-    "./src/passport.js": "./src/passport.js?v=63.41",
-    "./src/guests.js": "./src/guests.js?v=63.41",
-    "./src/guests2.js": "./src/guests2.js?v=63.41",
-"./src/guests3.js": "./src/guests3.js?v=63.41",
-    "./src/chill.js": "./src/chill.js?v=63.41",
-    "./src/chillModel.js": "./src/chillModel.js?v=63.41",
-    "./src/khanStatue.js": "./src/khanStatue.js?v=63.41",
-    "./src/minersStatue.js": "./src/minersStatue.js?v=63.41",
-    "./src/buildings.js": "./src/buildings.js?v=63.41",
-    "./src/recordFlags.js": "./src/recordFlags.js?v=63.41",
-    "./src/main.js": "./src/main.js?v=63.41",
-    "./src/telegram-bridge.js": "./src/telegram-bridge.js?v=63.41",
-    "./src/newyear.js": "./src/newyear.js?v=63.41",
-    "./src/outfits.js": "./src/outfits.js?v=63.41",
-    "./src/parcelLocker.js": "./src/parcelLocker.js?v=63.41",
-    "./src/park.js": "./src/park.js?v=63.41",
-    "./src/people.js": "./src/people.js?v=63.41",
-    "./src/perf.js": "./src/perf.js?v=63.41",
-    "./src/player.js": "./src/player.js?v=63.41",
-    "./src/progress.js": "./src/progress.js?v=63.41",
-    "./src/toy.js": "./src/toy.js?v=63.41",
-    "./src/props.js": "./src/props.js?v=63.41",
-    "./src/retarget.js": "./src/retarget.js?v=63.41",
-    "./src/settings.js": "./src/settings.js?v=63.41",
-    "./src/share.js": "./src/share.js?v=63.41",
-    "./src/shop.js": "./src/shop.js?v=63.41",
-    "./src/track.js": "./src/track.js?v=63.41",
-    "./src/trees.js": "./src/trees.js?v=63.41",
-    "./src/turns.js": "./src/turns.js?v=63.41",
-    "./src/tutorial.js": "./src/tutorial.js?v=63.41",
-    "./src/venues.js": "./src/venues.js?v=63.41",
-    "./src/vehicleFx.js": "./src/vehicleFx.js?v=63.41",
-    "./src/weather.js": "./src/weather.js?v=63.41",
-    "./src/world.js": "./src/world.js?v=63.41"
+    "./src/audio.js": "./src/audio.js?v=63.42",
+    "./src/motion-sfx.js": "./src/motion-sfx.js?v=63.42",
+    "./src/bake.js": "./src/bake.js?v=63.42",
+    "./src/carsprites.js": "./src/carsprites.js?v=63.42",
+    "./src/cityHumor.js": "./src/cityHumor.js?v=63.42",
+    "./src/city.js": "./src/city.js?v=63.42",
+    "./src/facadeLights.js": "./src/facadeLights.js?v=63.42",
+    "./src/config.js": "./src/config.js?v=63.42",
+    "./src/courier.js": "./src/courier.js?v=63.42",
+    "./src/districts.js": "./src/districts.js?v=63.42",
+    "./src/delivery.js": "./src/delivery.js?v=63.42",
+    "./src/runFx.js": "./src/runFx.js?v=63.42",
+"./src/juice.js": "./src/juice.js?v=63.42",
+"./src/batcher.js": "./src/batcher.js?v=63.42",
+"./src/lod.js": "./src/lod.js?v=63.42",
+"./src/railway.js": "./src/railway.js?v=63.42",
+"./src/warm.js": "./src/warm.js?v=63.42",
+    "./src/energy.js": "./src/energy.js?v=63.42",
+    "./src/slowTime.js": "./src/slowTime.js?v=63.42",
+    "./src/notices.js": "./src/notices.js?v=63.42",
+    "./src/revive.js": "./src/revive.js?v=63.42",
+    "./src/fleet.js": "./src/fleet.js?v=63.42",
+    "./src/events.js": "./src/events.js?v=63.42",
+"./src/paving.js": "./src/paving.js?v=63.42",
+"./src/expo.js": "./src/expo.js?v=63.42",
+    "./src/i18n.js": "./src/i18n.js?v=63.42",
+    "./src/drive.js": "./src/drive.js?v=63.42",
+    "./src/view.js": "./src/view.js?v=63.42",
+    "./src/carkit.js": "./src/carkit.js?v=63.42",
+    "./src/garageCars.js": "./src/garageCars.js?v=63.42",
+    "./src/garage.js": "./src/garage.js?v=63.42",
+    "./src/carkit-surf.js": "./src/carkit-surf.js?v=63.42",
+    "./src/feel.js": "./src/feel.js?v=63.42",
+    "./src/rides.js": "./src/rides.js?v=63.42",
+    "./src/steering.js": "./src/steering.js?v=63.42",
+    "./src/input.js": "./src/input.js?v=63.42",
+    "./src/bully.js": "./src/bully.js?v=63.42",
+    "./src/inspector.js": "./src/inspector.js?v=63.42",
+    "./src/install.js": "./src/install.js?v=63.42",
+    "./src/landmarks.js": "./src/landmarks.js?v=63.42",
+    "./src/plaza.js": "./src/plaza.js?v=63.42",
+    "./src/loadingTop.js": "./src/loadingTop.js?v=63.42",
+    "./src/lbui.js": "./src/lbui.js?v=63.42",
+    "./src/crowd.js": "./src/crowd.js?v=63.42",
+    "./src/leaderboard.js": "./src/leaderboard.js?v=63.42",
+    "./src/astana2.js": "./src/astana2.js?v=63.42",
+    "./src/cities.js": "./src/cities.js?v=63.42",
+    "./src/challenge.js": "./src/challenge.js?v=63.42",
+    "./src/tally.js": "./src/tally.js?v=63.42",
+    "./src/lrt.js": "./src/lrt.js?v=63.42",
+    "./src/backdrop.js": "./src/backdrop.js?v=63.42",
+    "./src/newRunner.js": "./src/newRunner.js?v=63.42",
+    "./src/flora.js": "./src/flora.js?v=63.42",
+    "./src/goods.js": "./src/goods.js?v=63.42",
+    "./src/taxiLook.js": "./src/taxiLook.js?v=63.42",
+    "./src/trucks.js": "./src/trucks.js?v=63.42",
+    "./src/rookie.js": "./src/rookie.js?v=63.42",
+    "./src/save.js": "./src/save.js?v=63.42",
+    "./src/photo.js": "./src/photo.js?v=63.42",
+    "./src/story.js": "./src/story.js?v=63.42",
+    "./src/tazy.js": "./src/tazy.js?v=63.42",
+    "./src/lighting.js": "./src/lighting.js?v=63.42",
+    "./src/cityExtras.js": "./src/cityExtras.js?v=63.42",
+    "./src/extrasState.js": "./src/extrasState.js?v=63.42",
+    "./src/festive.js": "./src/festive.js?v=63.42",
+    "./src/passport.js": "./src/passport.js?v=63.42",
+    "./src/guests.js": "./src/guests.js?v=63.42",
+    "./src/guests2.js": "./src/guests2.js?v=63.42",
+"./src/guests3.js": "./src/guests3.js?v=63.42",
+    "./src/chill.js": "./src/chill.js?v=63.42",
+    "./src/chillModel.js": "./src/chillModel.js?v=63.42",
+    "./src/khanStatue.js": "./src/khanStatue.js?v=63.42",
+    "./src/minersStatue.js": "./src/minersStatue.js?v=63.42",
+    "./src/buildings.js": "./src/buildings.js?v=63.42",
+    "./src/recordFlags.js": "./src/recordFlags.js?v=63.42",
+    "./src/main.js": "./src/main.js?v=63.42",
+    "./src/telegram-bridge.js": "./src/telegram-bridge.js?v=63.42",
+    "./src/newyear.js": "./src/newyear.js?v=63.42",
+    "./src/outfits.js": "./src/outfits.js?v=63.42",
+    "./src/parcelLocker.js": "./src/parcelLocker.js?v=63.42",
+    "./src/park.js": "./src/park.js?v=63.42",
+    "./src/people.js": "./src/people.js?v=63.42",
+    "./src/perf.js": "./src/perf.js?v=63.42",
+    "./src/player.js": "./src/player.js?v=63.42",
+    "./src/progress.js": "./src/progress.js?v=63.42",
+    "./src/toy.js": "./src/toy.js?v=63.42",
+    "./src/props.js": "./src/props.js?v=63.42",
+    "./src/retarget.js": "./src/retarget.js?v=63.42",
+    "./src/settings.js": "./src/settings.js?v=63.42",
+    "./src/share.js": "./src/share.js?v=63.42",
+    "./src/shop.js": "./src/shop.js?v=63.42",
+    "./src/track.js": "./src/track.js?v=63.42",
+    "./src/trees.js": "./src/trees.js?v=63.42",
+    "./src/turns.js": "./src/turns.js?v=63.42",
+    "./src/tutorial.js": "./src/tutorial.js?v=63.42",
+    "./src/venues.js": "./src/venues.js?v=63.42",
+    "./src/vehicleFx.js": "./src/vehicleFx.js?v=63.42",
+    "./src/weather.js": "./src/weather.js?v=63.42",
+    "./src/world.js": "./src/world.js?v=63.42"
   }
 }</script>
   <script>
@@ -606,7 +606,7 @@
         <p class="ctrl"><button id="menuInstall" type="button" hidden style="pointer-events:auto;border:0;background:none;color:#ffe27a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px" data-t>📲 установить</button></p>
         <div class="menuContact">
           <a href="mailto:astanarush@gmail.com" dir="ltr"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></svg>astanarush@gmail.com</a>
-          <span class="version">v63.41</span>
+          <span class="version">v63.42</span>
         </div>
       </div>
     </div>
