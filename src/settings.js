@@ -2,6 +2,7 @@
 import { t, th, lang, LANGS, setLang } from './i18n.js';
 import { swipeSense, setSwipeSense } from './input.js';
 import { saves } from './save.js';
+import { steerWay, setSteerWay } from './drive.js';
 
 const css = `
 #settings { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; background: rgba(8, 24, 44, .62); }
@@ -62,6 +63,7 @@ function rowsHTML() {
   const row = (key,title,content) => `<div class="row"><b>${th(title)}</b><div class="seg" data-k="${key}" role="group" aria-label="${t(title)}">${content}</div></div>`;
   const languages = LANGS.map(([id,n]) => `<button type="button" data-v="${id}">${n}</button>`).join('');
   return row('lang','Язык',languages) + row('sound','Звук',onOff) + row('scarf','Мамин шарф',onOff) + row('brand','Своя сумка',onOff) +
+    row('ctl','Руль машины',[['finger','Палец'],['arrows','Стрелки']].map(([id,n]) => `<button type="button" data-v="${id}">${t(n)}</button>`).join('')) +
     row('swipe','Свайп',[['low','слабо'],['mid','норма'],['high','резко']].map(([id,n]) => `<button type="button" data-v="${id}">${t('Свайп: '+n)}</button>`).join('')) +
     (fsOk ? row('fs','Во весь экран',onOff) : tg?.active ? '' : `<div class="row"><b>${th('Во весь экран')}</b><small>${t('На iPhone: «Поделиться» → «На экран „Домой“» — игра откроется во весь экран.')}</small></div>`);
 }
@@ -117,14 +119,14 @@ export function createSettings(root, { audio, perf, onSound, scarf, brand }) {
   for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, render);
   if (tg?.active) window.addEventListener('astana:tg-fullscreen', render);
   function render() {
-    const cur = { lang, sound: audio.enabled ? '1' : '0', fs: isFs() ? '1' : '0', swipe: swipeSense(), scarf: scarf?.on ? '1' : '0', brand: brand?.on ? '1' : '0' };
+    const cur = { lang, sound: audio.enabled ? '1' : '0', fs: isFs() ? '1' : '0', swipe: swipeSense(), ctl: steerWay(), scarf: scarf?.on ? '1' : '0', brand: brand?.on ? '1' : '0' };
     note.innerHTML = th(saves.cloud ? 'Telegram сохраняет прогресс сам' : 'Сменил телефон или почистил браузер — вернёшь всё по ссылке');
     for (const el of blocks) for (const [k, it] of [['scarf', scarf], ['brand', brand]]) { const s = el.querySelector(`.seg[data-k=${k}]`); if (s) s.parentElement.style.display = it?.has ? '' : 'none'; }   // пока не подарен — строки нет
     for (const el of blocks) for (const seg of el.querySelectorAll('.seg[data-k]')) for (const b of seg.children) {
       const active = b.dataset.v === cur[seg.dataset.k];
       b.classList.toggle('on', active);
       b.setAttribute('aria-pressed', String(active));
-      if (seg.dataset.k !== 'lang' && seg.dataset.k !== 'swipe') b.setAttribute('aria-label', t(b.dataset.v === '1' ? 'Включить' : 'Выключить'));
+      if (seg.dataset.k !== 'lang' && seg.dataset.k !== 'swipe' && seg.dataset.k !== 'ctl') b.setAttribute('aria-label', t(b.dataset.v === '1' ? 'Включить' : 'Выключить'));
     }
   }
   function onClick(e) {
@@ -135,6 +137,7 @@ export function createSettings(root, { audio, perf, onSound, scarf, brand }) {
     if (k === 'lang' && v !== lang) { setLang(v); return; }
     if (k === 'sound' && (v === '1') !== audio.enabled) onSound();
     if (k === 'swipe') setSwipeSense(v);
+    if (k === 'ctl') setSteerWay(v);
     if (k === 'scarf') scarf?.set(v === '1');
     if (k === 'brand') brand?.set(v === '1');
     if (k === 'fs') { setFs(v === '1').then(render); return; }

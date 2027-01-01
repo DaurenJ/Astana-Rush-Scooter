@@ -35,7 +35,7 @@ export function steer(st,dt,c){
     x=before;
     let want=0;
     for(let n=Math.max(1,Math.ceil(dt/.006)),h=dt/n,i=0;i<n;i++){
-      want=keys ? keys*press : Math.max(-side,Math.min(side,(st.aim-x)*FEEL.follow));
+      want=keys ? keys*press : Math.max(-side,Math.min(side,(st.aim-x)*(drifting?4:FEEL.follow)));
       v+=(want-v)*(1-Math.exp(-h*(drifting?6.5:keys?10.5:FEEL.turn)));x+=v*h;
     }
     if(keys)st.aim=clamp(x+v*.075);              // отпустил — встала, где отпустил
@@ -80,12 +80,13 @@ export function steer(st,dt,c){
   st.x=x;st.vx=v;
   // Нос смотрит туда, куда едем. Резкий рывок на скорости срывает корму: нос заносит дальше и он дольше возвращается.
   // Тормоз: корму ведёт наружу, отпустил — машина чуть качнётся обратно и выпрямится.
+  const push=keys||(Math.abs(st.aim-x)>.35?Math.sign(st.aim-x):0);
   if(drifting){
     if(!st.driftOn)st.driftSide=Math.abs(v)>.6?Math.sign(v):-(st.driftSide||1);   // прямо — то в одну, то в другую сторону
-    if(keys)st.driftSide=keys;
+    if(push)st.driftSide=push;
   }
   st.driftOn=drifting;
-  const sway=drifting?st.driftSide*(keys?DRIFT.turn:DRIFT.straight)*Math.min(1,(c.speed-DRIFT.from)/7+.25):0;
+  const sway=drifting?st.driftSide*(push?DRIFT.turn:DRIFT.straight)*Math.min(1,(c.speed-DRIFT.from)/7+.25):0;
   for(let n=Math.max(1,Math.ceil(dt/.01)),h=dt/n,i=0;i<n;i++){
     st.driftV=(st.driftV||0)+((sway-(st.drift||0))*85-(st.driftV||0)*12)*h;st.drift=(st.drift||0)+st.driftV*h;
   }
