@@ -144,7 +144,37 @@ export async function loadFleet(loader,base=location.href) {
         models.set(key,{scene,bodyName:body.name,scale,offset:-(bounds.max.z+bounds.min.z)/2});
       } catch(e) { console.warn('Fleet fallback:',key,e.message); }
     }));
+    await loadKit(base,abort.signal).catch(e=>console.warn('Traffic kit:',e.message));   // без набора машины просто остаются прежними
   } finally { clearTimeout(timer); }
+}
+
+// Детали поверх кузова (бампер, диффузор, швы, арки, фонари): tools/bake-trafkit.mjs прижал их к поверхности заранее.
+const kitted = new Map();
+async function loadKit(base,signal) {
+  if(new URLSearchParams(location.search).get('trafkit')==='0') return;
+  const res=await fetch(new URL('assets/trafkit.bin?v=1',base).href,{signal});
+  if(!res.ok) throw Error('HTTP '+res.status);
+  let d=new Uint8Array(await res.arrayBuffer()); if(d[0]===31) d=await gunzip(d);
+  const buf=d.byteOffset%4?d.slice().buffer:d.buffer, from=d.byteOffset%4?0:d.byteOffset, n=new DataView(buf,from).getUint32(0,true);
+  const head=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,from+4,n))), at=from+4+n;
+  for(const [key,h] of Object.entries(head)) {
+    const asset=models.get(key); if(!asset) continue;
+    const g=asset.scene.getObjectByName(asset.bodyName).geometry, A=g.attributes, V=A.position.count;
+    if(!(A.position.array instanceof Float32Array) || !(A.normal?.array instanceof Float32Array) || !(A.color.array instanceof Uint8Array)) continue;
+    const P=new Int16Array(buf,at+h.p,h.v*3), N=new Int8Array(buf,at+h.n,h.v*3), C=new Uint8Array(buf,at+h.c,h.v*3), X=new Uint16Array(buf,at+h.x,h.i), cs=A.color.itemSize;
+    const pos=new Float32Array((V+h.v)*3), nor=new Float32Array((V+h.v)*3), col=new Uint8Array((V+h.v)*cs).fill(255), ix=new (V+h.v>65535?Uint32Array:Uint16Array)(g.index.count+h.i);
+    pos.set(A.position.array);nor.set(A.normal.array);col.set(A.color.array);ix.set(g.index.array);
+    for(let i=0;i<h.v;i++) {
+      const q=(V+i)*3;
+      pos[q]=P[i*3]/8000;pos[q+1]=P[i*3+1]/8000;pos[q+2]=P[i*3+2]/8000/asset.scale-asset.offset;
+      for(let j=0;j<3;j++){nor[q+j]=N[i*3+j]/127;col[(V+i)*cs+j]=C[i*3+j];}
+    }
+    for(let i=0;i<h.i;i++)ix[g.index.count+i]=X[i]+V;
+    const out=new THREE.BufferGeometry();
+    out.setAttribute('position',new THREE.BufferAttribute(pos,3));out.setAttribute('normal',new THREE.BufferAttribute(nor,3));
+    out.setAttribute('color',new THREE.BufferAttribute(col,cs,true));out.setIndex(new THREE.BufferAttribute(ix,1));
+    out.userData.shared=true;kitted.set(key,out);
+  }
 }
 
 // Vary body paint only. All instances share positions, normals, indices and wheels.
@@ -223,7 +253,8 @@ export function makeFleetCar(key,plain=false) {
   const tint=palette && !plain && Math.random()<0.48 ? palette[1+Math.floor(Math.random()*(palette.length-1))] : 0;
   const root=new THREE.Group(), near=asset.scene.clone();
   const body=near.getObjectByName(asset.bodyName);
-  body.geometry=recolor(body.geometry,key,tint);
+  // «Седан» игрока (camry без покраски) собирается своим набором — carkit.js
+  body.geometry=recolor(plain && key==='camry' ? body.geometry : kitted.get(key)||body.geometry,key,tint);
   if(key==="taxi") taxiLook(body);
   const wheels=near.children.filter(o=>o!==body);
   const far=distant.has(key)?new THREE.Mesh(recolor(distant.get(key),key,tint),paint):null;
