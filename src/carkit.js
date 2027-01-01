@@ -11,6 +11,7 @@ const colored = (g, hex) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttrib
 export const dump = {};
 
 // где у какой машины что стоит (метры; z вперёд, машина смотрит на +z)
+const SIGNALS = false;   // поворотники на своей машине выключены (1.01.2027); true — вернуть
 const FIT = {
   camry: { roof: [.54, -.72, 1.28], fin: -.86, sport: true, skirt: 1.72, skirtY: .2, side: [.3, .56, .9], glass: [.56, 1.06, .25], top: 1.335, head: [.68, .67, 2.12], tail: [.62, .83, -2.3], blink: [.82, .84, -2.16], sign: [.8, .02] },
   mini: { roof: [.44, -.86, 1.12], fin: -1.02, sport: false, skirt: 1.34, skirtY: .185, side: [.3, .5, .74], glass: [.5, .99, .36], top: 0, nose: true, head: [.6, .74, 1.8], tail: [.57, .8, -1.88], blink: [.7, .8, -1.8], sign: [.7, -.1] },
@@ -119,7 +120,7 @@ export function kitCar(inner, body, wheels, model = 'camry') {
     for (const m of heads) { m.opacity = night ? .85 : 0; }
     if (Math.abs(wheel) > .42) turn = Math.sign(wheel); else if (Math.abs(wheel) < .12) turn = 0;
     blinkT = turn ? (blinkT + dt) % .62 : 0;
-    for (const s of [1, -1]) blink[s].opacity = turn === -s && blinkT < .34 ? .95 : 0;    // кузов развёрнут: +x модели — левый борт
+    for (const s of [1, -1]) blink[s].opacity = SIGNALS && turn === -s && blinkT < .34 ? .95 : 0;    // кузов развёрнут: +x модели — левый борт
     box.emissiveIntensity = night ? .95 : .3;
   }
   update(0, false, false, 0);
