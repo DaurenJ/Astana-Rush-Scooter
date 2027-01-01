@@ -1,5 +1,5 @@
 // Крупные здания Астаны по фотографиям: Национальный музей, «Шабыт», «КазМунайГаз»,
-// концертные залы «Қазақстан» и «Астана», Константино-Еленинский собор;
+// концертные залы «Қазақстан» и «Астана», Успенский собор;
 // и гостиница «Казахстан» — она стоит в Алматы, поэтому живёт в загадке «Бұл қай қала?».
 // Местные оси обычных зданий: +z — к дороге, +x — навстречу курьеру.
 import { firCrown, firMat } from './flora.js';
@@ -283,56 +283,98 @@ export function createBuildings({ M, canvasTex, mesh, seasonal }) {
     return g;
   }
 
-  // ---------- Константино-Еленинский собор ----------
-  // Жёлтые стены, синие крыши и небольшие золотые луковицы: спереди колокольня с иконой,
-  // за ней восьмигранный барабан над залом, по бокам гранёные приделы.
+  // ---------- Свято-Успенский кафедральный собор ----------
+  // По фотографиям: белый куб с полукруглыми закомарами и синими сводами, три апсиды с синими
+  // полукуполами, пять золотых глав и отдельная ярусная колокольня. К дороге — портал, навстречу игроку — апсиды.
   function cathedral() {
-    const g = new THREE.Group(), R = new THREE.Group(); R.rotation.y = .72; R.scale.setScalar(1.22); g.add(R);        // вход вполоборота к курьеру
-    const k = kit(R), { put, box, wall, cyl } = k;
-    const cream = paint({ color: 0xffdf9a, roughness: .85 }, .25), white = paint({ color: 0xf7f5ee, roughness: .7 }, .4), blue = paint({ color: 0x2c6fd6, roughness: .32, metalness: .3 }, .42);
-    const gold = paint({ color: 0xffc233, roughness: .25, metalness: .3 }, .6), stone = paint({ color: 0xa9a59c, roughness: .9 }, .15), iron = paint({ color: 0x2341a8, roughness: .5 }, .3), pipe = white;
-    const win = skin(canvasTex(128, 256, (c, w, h) => {
-      c.fillStyle = '#f7f5ee'; c.beginPath(); c.moveTo(4, h); c.lineTo(4, 70); c.lineTo(22, 58); c.lineTo(34, 22); c.lineTo(94, 22); c.lineTo(106, 58); c.lineTo(124, 70); c.lineTo(124, h); c.fill();
-      const l = c.createLinearGradient(0, 50, 0, h); l.addColorStop(0, '#ffdf94'); l.addColorStop(1, '#a87a35'); c.fillStyle = l; c.beginPath(); c.moveTo(26, h - 14); c.lineTo(26, 92); c.arc(64, 92, 38, Math.PI, 0); c.lineTo(102, h - 14); c.fill();
-      c.strokeStyle = '#fbfaf5'; c.lineWidth = 6; for (const x of [51, 77]) { c.beginPath(); c.moveTo(x, 60); c.lineTo(x, h - 14); c.stroke(); } for (const y of [94, 134, 174, 212]) { c.beginPath(); c.moveTo(26, y); c.lineTo(102, y); c.stroke(); }
-    }), { transparent: true, alphaTest: .5, roughness: .5 }, .95);
-    const window = (x, y, z, ry, w = 2, h = 4.4) => { const o = put(new THREE.PlaneGeometry(w, h), win, x, y, z, ry); return o; };
-    const dome = (r, x, y, z) => {
-      cyl(r * .62, r * .7, r * 1.1, 12, white, x, y + r * .5, z);
-      put(new THREE.LatheGeometry([[.6, 0], [.86, .18], [1.02, .5], [1.04, .82], [.9, 1.16], [.58, 1.46], [.28, 1.7], [.12, 1.95], [.05, 2.3]].map(([a, b]) => new THREE.Vector2(a * r, b * r)), 20), gold, x, y + r * .95, z);
-      const q = y + r * 3.1; put(new THREE.SphereGeometry(r * .13, 8, 6), gold, x, q, z); box(r * .11, r * 1.5, r * .11, gold, x, q + r * .75, z); box(r * .42, r * .1, r * .1, gold, x, q + r * 1.25, z); box(r * .84, r * .1, r * .1, gold, x, q + r * .98, z); const s = box(r * .5, r * .1, r * .1, gold, x, q + r * .5, z); s.rotation.z = -.35;
+    const g = new THREE.Group(), R = new THREE.Group(); R.rotation.y = .2; R.scale.setScalar(1.06); g.add(R);
+    const k = kit(R), { put, box, cyl } = k;
+    const white = paint({ color: 0xf6f6f2, roughness: .72 }, .17), trim = paint({ color: 0xffffff, roughness: .55 }, .27), blue = paint({ color: 0x1f84dc, roughness: .3, metalness: .2, side: THREE.DoubleSide }, .26);
+    const gold = paint({ color: 0xf7bd35, roughness: .2, metalness: .45 }, .3), stone = paint({ color: 0x8f9297, roughness: .9 }, .12), iron = paint({ color: 0x2a2f36, roughness: .5 }, .1), bell = paint({ color: 0x8a6428, roughness: .35, metalness: .6 }, .3), dark = paint({ color: 0x1d242c, roughness: .4 }, .25);
+    // узкое высокое окно с белым наличником: днём тёмное стекло, ночью тёплый свет
+    const pane = (night) => canvasTex(64, 256, (c, w, h) => {
+      const arch = (m, top) => { c.beginPath(); c.moveTo(m, h - m); c.lineTo(m, top); c.arc(w / 2, top, w / 2 - m, Math.PI, 0); c.lineTo(w - m, h - m); c.closePath(); c.fill(); };
+      c.fillStyle = night ? '#6d675c' : '#ffffff'; arch(0, w / 2); c.fillStyle = night ? '#57524a' : '#c9ced2'; arch(7, w / 2);
+      const l = c.createLinearGradient(0, 0, w, h); l.addColorStop(0, night ? '#ffe3a0' : '#7f97a8'); l.addColorStop(.5, night ? '#ffc765' : '#3c5063'); l.addColorStop(1, night ? '#d9923a' : '#26323f'); c.fillStyle = l; arch(12, w / 2);
+      c.strokeStyle = night ? '#a1824f' : '#e7ebee'; c.lineWidth = 3; c.beginPath(); c.moveTo(w / 2, 12); c.lineTo(w / 2, h - 12); for (let y = 40; y < h - 12; y += 30) { c.moveTo(12, y); c.lineTo(w - 12, y); } c.stroke();
+    });
+    const glass = paint({ map: pane(false), emissiveMap: pane(true), transparent: true, alphaTest: .5, roughness: .35 }, 1);
+    const win = (x, y, z, ry, w, h, to) => put(new THREE.PlaneGeometry(w, h), glass, x, y, z, ry, to);
+    const cross = (x, y, z, s) => { box(.16 * s, 2.5 * s, .16 * s, gold, x, y + 1.25 * s, z); box(.16 * s, .15 * s, 1.5 * s, gold, x, y + 1.6 * s, z); box(.16 * s, .13 * s, .8 * s, gold, x, y + 2.05 * s, z); box(.16 * s, .13 * s, .8 * s, gold, x, y + .85 * s, z).rotation.x = .4; };
+    // луковица: от барабана шире, чем он, с острым верхом
+    const onion = (r, x, y, z, s) => {
+      put(new THREE.LatheGeometry([[.74, 0], [.9, .1], [1.05, .3], [1.12, .55], [1.1, .8], [.98, 1.06], [.76, 1.3], [.5, 1.5], [.28, 1.66], [.14, 1.84], [.07, 2.06], [.05, 2.25]].map(([a, b]) => new THREE.Vector2(a * r, b * r)), 28), gold, x, y, z);
+      put(new THREE.SphereGeometry(r * .11, 10, 8), gold, x, y + r * 2.3, z); cross(x, y + r * 2.35, z, s);
     };
-    const oct = (r, y, h, m, x, z) => put(new THREE.CylinderGeometry(r, r, h, 8), m, x, y + h / 2, z, Math.PI / 8);
-    const cone = (r, y, h, m, x, z) => put(new THREE.CylinderGeometry(.35, r, h, 8), m, x, y + h / 2, z, Math.PI / 8);
-    const gable = (w, h, d, x, y, z, ry = 0) => wall([[-w / 2, 0], [w / 2, 0], [0, h]], d, blue, 4, x, y, z, ry);
-    // нефы
-    box(28, .8, 42, stone, 0, .4, 0);
-    box(12, 8.4, 20, cream, 0, 5, 3); box(12.9, .7, 20.9, white, 0, 9.4, 3); gable(13.4, 2.4, 20.6, 0, 9.7, -7.3); box(12.1, .5, 20.1, white, 0, 8.3, 3);
-    box(18, 8.4, 13, cream, 0, 5, -8); box(18.8, .7, 13.8, white, 0, 9.4, -8); { const r = put(new THREE.CylinderGeometry(6, 13.6, 2.6, 4), blue, 0, 11, -8, Math.PI / 4); r.scale.x = 1; r.scale.z = .78; }
-    // приделы и алтарь
-    for (const [x, z] of [[-9, -8], [9, -8], [0, -15]]) { oct(5.2, .8, 7.6, cream, x, z); oct(5.6, 8.2, .6, white, x, z); cone(5.8, 8.8, 2.2, blue, x, z); dome(.85, x * 1.12, 10.7, z); }
-    for (const s of [-1, 1]) { window(s * 13.83, 4.8, -8, s * Math.PI / 2, 2.2, 4.8); for (const q of [-1, 1]) window(s * (9 + 3.42), 4.8, -8 + q * 3.42, s * Math.PI / 2 - s * q * Math.PI / 4, 2, 4.4); for (const z of [1.6, 6.2, 10.6]) window(s * 6.04, 4.9, z, s * Math.PI / 2, 2, 4.8); for (const z of [-1, 12.7]) cyl(.12, .12, 8, 6, pipe, s * 6.2, 5, z); }
-    // восьмигранный барабан с фронтончиками
-    oct(7, 10.2, 6.2, cream, 0, -8); oct(7.5, 16.2, .6, white, 0, -8); cone(7.7, 16.8, 4.4, blue, 0, -8); dome(1.35, 0, 20.9, -8);
-    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = 7 * Math.cos(Math.PI / 8); window(Math.sin(a) * (r + .05), 13.4, -8 + Math.cos(a) * (r + .05), a, 1.9, 3.4); const T = new THREE.Group(); T.position.set(0, 0, -8); T.rotation.y = a; R.add(T); wall([[-2.3, 0], [2.3, 0], [0, 1.5]], 1.6, white, 4, 0, 16.8, r - 1, 0, T); }
-    // колокольня: куб с иконой, восьмерик, шатёр
-    box(10.4, 4.6, 8.4, cream, 0, 12, 8); for (const s of [-1, 1]) box(.9, 4.6, .9, white, s * 4.85, 12, 11.9); box(11.6, .7, 9.6, white, 0, 14.6, 8); { const r = put(new THREE.CylinderGeometry(4.6, 7.6, 1, 4), blue, 0, 15.4, 8, Math.PI / 4); r.scale.z = .84; }
-    const icon = skin(canvasTex(512, 256, (c, w, h) => {
-      const l = c.createLinearGradient(0, 0, 0, h); l.addColorStop(0, '#e0a93c'); l.addColorStop(.7, '#c98f2a'); l.addColorStop(1, '#6f8a45'); c.fillStyle = l; c.fillRect(0, 0, w, h); c.strokeStyle = '#8a5a1c'; c.lineWidth = 10; c.strokeRect(5, 5, w - 10, h - 10);
-      c.fillStyle = '#5a3218'; c.fillRect(249, 34, 14, 190); c.fillRect(208, 78, 96, 13); c.fillRect(230, 52, 52, 9); [[92, '#3f3a55'], [162, '#efe6d2'], [350, '#8c2f2a'], [424, '#d9e2ea']].forEach(([x, m]) => {
-        c.fillStyle = '#ffe48f'; c.beginPath(); c.arc(x, 74, 26, 0, 7); c.fill(); c.fillStyle = '#d9a071'; c.beginPath(); c.arc(x, 76, 14, 0, 7); c.fill(); c.fillStyle = m; c.beginPath(); c.moveTo(x - 17, 94); c.lineTo(x + 17, 94); c.lineTo(x + 27, 226); c.lineTo(x - 27, 226); c.fill(); });
-    }), { roughness: .6 }, .7); put(new THREE.PlaneGeometry(8.6, 4), icon, 0, 12, 12.24);
-    oct(4.5, 15.6, 7.6, cream, 0, 8); oct(4.8, 20.2, .4, blue, 0, 8); cone(5.2, 23.1, 4.6, blue, 0, 8); oct(4.8, 22.8, .4, white, 0, 8); dome(1.75, 0, 27.3, 8);
-    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = 4.5 * Math.cos(Math.PI / 8) + .05; window(Math.sin(a) * r, 18.4, 8 + Math.cos(a) * r, a, 1.6, 2.6); }
-    // крыльцо: кованая синяя дверь, ступени, перила
-    wall([[-4.4, 0], [4.4, 0], [4.4, 6], [-4.4, 6]], 3.4, cream, 4, 0, .8, 13); wall([[-4.8, 0], [4.8, 0], [0, 2.4]], 4.2, blue, 4, 0, 6.8, 12.8); wall([[-4.2, 0], [4.2, 0], [0, 2]], .2, white, 4, 0, 6.9, 17); box(9.2, .4, 4, white, 0, 6.8, 14.9); put(new THREE.PlaneGeometry(1.2, 1.2), icon, 0, 7.7, 17.24);
-    const door = skin(canvasTex(128, 192, (c, w, h) => { c.fillStyle = '#1d3a9c'; c.fillRect(0, 0, w, h); c.strokeStyle = '#6f95ec'; c.lineWidth = 4; for (const x of [6, 66]) { c.strokeRect(x, 6, 56, h - 12); for (let y = 34; y < h - 12; y += 40) { c.beginPath(); c.arc(x + 28, y, 15, 0, 5); c.stroke(); } } }), { roughness: .4 }, .6); put(new THREE.PlaneGeometry(3.2, 4.8), door, 0, 3.4, 16.46);
-    for (let i = 0; i < 4; i++) box(7 + i * .5, .2, .8, stone, 0, .7 - i * .18, 17 + i * .7); for (const s of [-1, 1]) { box(.1, .1, 3.6, iron, s * 3.9, 1.7, 18.2); for (let i = 0; i < 7; i++) box(.07, 1.5, .07, iron, s * 3.9, .9, 16.6 + i * .55); }
-    // сад: ели и кусты вокруг
-    const fir = season(0x2f6b45, 0xb9cfd0, { flatShading: true }), bush = season(0x6b9a45, 0xdfe8ea, { flatShading: true }), bark = paint({ color: 0x6b4b34, roughness: 1 }, .06);
-    for (const [x, z, h] of [[9.4, 3.4, 6.5], [-9.4, 3.4, 7.2], [10, 9, 5], [-10, 9.6, 5.4], [-15.5, -1, 9], [15.5, -2, 8.4]]) k.fir(fir, bark, x, z, h);
-    for (const [x, z, r] of [[8, 13, 1], [-8, 13, 1.1], [7.4, 6.2, 1.1], [-7.6, 6.4, 1], [12.4, 1, 1.3], [-12.4, 1, 1.2]]) { const b = put(new THREE.IcosahedronGeometry(r, 0), bush, x, r * .7, z, x); b.scale.y = .85; }
-    g.userData = { h: 40, name: 'СОБОР', ru: 'Свято-Константино-Еленинский собор' };
+    // барабан с окнами по кругу и пояском
+    const drum = (r, x, y, z, h, n, wh) => {
+      cyl(r, r, h, 24, white, x, y + h / 2, z); cyl(r * 1.1, r * 1.05, .35, 24, trim, x, y + h - .5, z); cyl(r * 1.06, r * 1.06, .22, 24, blue, x, y + h - .16, z); cyl(r * 1.1, r * 1.14, .5, 24, trim, x, y + .25, z);
+      for (let i = 0; i < n; i++) { const a = (i + .5) / n * Math.PI * 2; win(x + Math.sin(a) * (r + .05), y + h * .48, z + Math.cos(a) * (r + .05), a, r * 2.1 / n * 1.25, wh); const b = i / n * Math.PI * 2; cyl(.11, .11, h - 1, 6, trim, x + Math.sin(b) * (r + .03), y + h / 2, z + Math.cos(b) * (r + .03)); }
+    };
+    // стена с полукруглым верхом: [центр, радиус, где начинается дуга]
+    const bow = (arcs, grow = 0) => { const P = [[arcs[0][0] - arcs[0][1] - grow, 0]]; for (const [c, r, y] of arcs) for (let i = 0; i <= 16; i++) { const a = Math.PI * (1 - i / 16); P.push([c + Math.cos(a) * (r + grow), y + Math.sin(a) * (r + grow)]); } const l = arcs.at(-1); P.push([l[0] + l[1] + grow, 0]); return P; };
+    const slab = (pts, d, m, x, y, z, ry, to) => put(new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b))), { depth: d, bevelEnabled: false }), m, x, y, z, ry, to);
+    const ring = (c, r, y, z, t, m, to) => { const o = put(new THREE.TorusGeometry(r, t, 6, 26, Math.PI), m, c, y, z, 0, to); return o; };
+
+    // ===== храм =====
+    const X = 7, Z = -3, H = 9, ARCS = [[-6.5, 2.35, 13.6], [0, 4.05, 14.6], [6.5, 2.35, 13.6]];
+    box(21, .9, 21, stone, X, .45, Z); box(H * 2 - .3, 14.4, H * 2 - .3, white, X, 7.2, Z);
+    for (let f = 0; f < 4; f++) {
+      const F = new THREE.Group(); F.position.set(X, 0, Z); F.rotation.y = f * Math.PI / 2; R.add(F);
+      slab(bow(ARCS), .5, white, 0, 0, H - .5, 0, F);
+      for (const [c, r, y] of ARCS) {
+        // свод: синяя полукруглая крыша уходит от фасада к середине
+        const v = put(new THREE.CylinderGeometry(r + .11, r + .11, r > 3 ? H : 5, 22, 1, true, 0, Math.PI), blue, c, y, H - (r > 3 ? H : 5) / 2 + .18, 0, F); v.geometry.rotateZ(Math.PI / 2); v.geometry.rotateY(Math.PI / 2);
+        ring(c, r - .1, y, H + .06, .2, trim, F); ring(c, r - .75, y, H + .02, .11, trim, F);
+        for (const s of [-1, 1]) cyl(.17, .17, y - 1, 8, trim, c + s * (r - .75), (y + 1) / 2, H + .03, F);
+      }
+      for (const x of [-8.8, -4.1, 4.1, 8.8]) box(.55, 14, .4, trim, x, 7.4, H + .1, 0, F);
+      box(H * 2 + .5, .3, .5, trim, 0, 1.2, H + .05, 0, F);
+      if (f === 1) continue;                                    // на этой стороне апсиды
+      for (const s of [-1, 1]) { win(s * .72, 10.6, H + .07, 0, 1.05, 9.4, F); win(s * 6.5, 9.6, H + .07, 0, 1.15, 7.6, F); win(s * 6.5, 3.2, H + .07, 0, 1, 2.6, F); }
+      if (f === 2) continue;
+      // портал: белая арка, синий свод, тёмные двери
+      slab(bow([[0, 2.7, 3.6]]), 2.6, white, 0, .5, H, 0, F); { const v = put(new THREE.CylinderGeometry(2.95, 2.95, 2.9, 20, 1, true, 0, Math.PI), blue, 0, 4.1, H + 1.45, 0, F); v.geometry.rotateZ(Math.PI / 2); v.geometry.rotateY(Math.PI / 2); }
+      ring(0, 2.6, 4.1, H + 2.66, .2, trim, F); slab(bow([[0, 1.45, 3]]), .1, dark, 0, .6, H + 2.6, 0, F); ring(0, 1.5, 3.6, H + 2.72, .13, trim, F); for (const s of [-1, 1]) cyl(.22, .22, 3.4, 8, trim, s * 2.05, 2.3, H + 2.75, F);
+      for (let i = 0; i < 4; i++) box(7.4 - i * .5, .22, 2.6 - i * .5, stone, 0, .11 + i * .2, H + 3.3 - i * .25, 0, F);
+    }
+    // апсиды с синими полукуполами
+    for (const [z, r, h, n] of [[0, 3.75, 14.1, 3], [-6.2, 2.15, 13, 1], [6.2, 2.15, 13, 1]]) {
+      const x = X + H, zz = Z + z, rim = (q, y, t, m) => cyl(q, q, t, 28, m, x, y, zz);
+      cyl(r, r, h, 28, white, x, h / 2, zz); rim(r + .22, .9, 1.4, stone); rim(r + .2, h - .25, .5, trim); rim(r + .26, h + .1, .2, blue); rim(r + .1, 4.9, .25, trim);
+      const c = put(new THREE.SphereGeometry(r + .12, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2), blue, x, h + .2, zz); c.scale.y = .78;
+      const list = n === 3 ? [-.98, -.2, .2, .98] : [-.28, .28];
+      for (const a of list) { const px = x + Math.cos(a) * (r + .06), pz = zz + Math.sin(a) * (r + .06); win(px, 9.3, pz, Math.PI / 2 - a, n === 3 ? .95 : .72, 7); win(px, 3, pz, Math.PI / 2 - a, n === 3 ? .9 : .7, 2.3); }
+      for (const a of n === 3 ? [-1.45, -.6, .6, 1.45] : [-1.1, 0, 1.1]) cyl(.16, .16, h - 1, 7, trim, x + Math.cos(a) * r, h / 2, zz + Math.sin(a) * r);
+    }
+    // кровля и пять глав
+    box(12.6, 3.6, 12.6, blue, X, 16, Z); box(8.6, 1.6, 8.6, white, X, 18.5, Z);
+    drum(3.05, X, 18.6, Z, 8.4, 10, 5); onion(3.5, X, 26.9, Z, 1.45);
+    for (const a of [-1, 1]) for (const b of [-1, 1]) { box(4.4, 1.2, 4.4, white, X + a * 5.75, 15.8, Z + b * 5.75); drum(1.72, X + a * 5.75, 16.2, Z + b * 5.75, 5.9, 8, 3.1); onion(2.05, X + a * 5.75, 22, Z + b * 5.75, .95); }
+
+    // ===== колокольня =====
+    const T = -13.5, Q = 3.5, tier = (r1, r0, y, h, m = white) => { const o = put(new THREE.CylinderGeometry(r1, r0, h, 8), m, T, y + h / 2, Q, Math.PI / 8); return o; };
+    box(10.4, .8, 10.4, stone, T, .4, Q); box(8.2, 9.4, 8.2, white, T, 4.9, Q);
+    for (let f = 0; f < 4; f++) {
+      const F = new THREE.Group(); F.position.set(T, 0, Q); F.rotation.y = f * Math.PI / 2; R.add(F);
+      slab(bow([[0, 2.5, 9.2]]), 1, white, 0, 0, 3.7, 0, F); { const v = put(new THREE.CylinderGeometry(2.68, 2.68, 4.8, 18, 1, true, 0, Math.PI), blue, 0, 9.2, 2.45, 0, F); v.geometry.rotateZ(Math.PI / 2); v.geometry.rotateY(Math.PI / 2); }
+      ring(0, 2.4, 9.2, 4.75, .18, trim, F); for (const s of [-1, 1]) { box(.5, 9, .4, trim, s * 3.85, 4.9, 4.15, 0, F); box(1.5, .25, 1.2, blue, s * 3.4, 9.7, 3.6, 0, F); }
+      win(0, 7.6, 4.74, 0, 1.3, 5.6, F); if (f % 2 === 0) { slab(bow([[0, 1.1, 2.3]]), .1, dark, 0, .5, 4.7, 0, F); ring(0, 1.15, 2.8, 4.82, .12, trim, F); }
+      // арки с колоколами
+      const r = 2.62 * Math.cos(Math.PI / 8); slab(bow([[0, .68, 2.5]]), .08, dark, 0, 21.9, r + .01, 0, F); ring(0, .74, 24.4, r + .1, .1, trim, F); const b = put(new THREE.LatheGeometry([[.5, 0], [.4, .18], [.3, .5], [.22, .72], [0, .8]].map(([a, c]) => new THREE.Vector2(a, c)), 12), bell, 0, 23, r + .12, 0, F); b.scale.z = .5;
+      for (const y of [13.4, 15.6, 17.8]) win(0, y, 2.92 * Math.cos(Math.PI / 8) - (y - 13.4) * .028 + .12, 0, .5, 1.2, F);
+      win(0, 29.1, 1.95 * Math.cos(Math.PI / 8) + .04, 0, .8, 2.5, F);
+    }
+    tier(4.1, 5.2, 9.6, 1.3, blue); tier(2.85, 3.1, 10.8, 9); tier(3.25, 3, 19.6, .5, trim); tier(3.05, 3.25, 20.1, .28, blue); tier(2.62, 2.75, 20.3, 6.4); tier(3, 2.75, 26.4, .5, trim); tier(2.1, 3, 26.9, .5, blue); tier(1.95, 2, 27.2, 4.4); tier(2.25, 2.05, 31.2, .4, trim); tier(1.9, 2.2, 31.6, .26, blue);
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8; for (const [r, y, h] of [[3, 15.2, 8.6], [2.72, 23.3, 6], [2, 29.2, 4]]) cyl(.12, .12, h, 6, trim, T + Math.sin(a) * r, y, Q + Math.cos(a) * r); }
+    onion(2.15, T, 31.7, Q, 1);
+
+    // ограда с белыми столбиками, ели
+    for (let x = -19.5; x <= 20; x += 3.3) { box(.55, 1.7, .55, trim, x, .85, 13.6); if (x < 16.5 && Math.abs(x + 11.9) > 1.7) for (let i = 1; i < 8; i++) box(.06, 1.2, .06, iron, x + i * .41, .9, 13.6); }
+    box(37, .3, .4, trim, 0, .15, 13.6);
+    const fir = season(0x2f6b45, 0xb9cfd0, { flatShading: true }), bark = paint({ color: 0x6b4b34, roughness: 1 }, .06), lawn = season(0x6ba84a, 0xf2f7fb); box(40, .1, 24, lawn, 0, .05, 1.2);
+    for (const [x, z, h] of [[-4.4, 9.2, 5.2], [-2.2, 11.4, 4], [13.4, 11.2, 4.6], [17.6, 9.6, 6], [19.4, 4.6, 4.4], [-7, -6, 7], [-18.6, 11, 4.4]]) k.fir(fir, bark, x, z, h);
+    g.userData = { h: 40, name: 'УСПЕН СОБОРЫ', ru: 'Свято-Успенский кафедральный собор' };
     return g;
   }
 
