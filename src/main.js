@@ -359,7 +359,7 @@ const courierLight = new THREE.PointLight(0xffe6c0, 0, 9, 1.4);
 scene.add(courierLight);
 function rollWeather() {
   const q = new URLSearchParams(location.search).get('w');   // ?w=snow / ?w=summer — для проверки
-  const on = q ? q === 'snow' : NEW_YEAR || (!NAURYZ && Math.random() < WINTER_CHANCE);   // на Жаңа жыл — всегда зима
+  const on = q ? q === 'snow' : CFG.snow && (NEW_YEAR || (!NAURYZ && Math.random() < WINTER_CHANCE));   // на Жаңа жыл — всегда зима
   const qn = new URLSearchParams(location.search).get('n');   // ?n=1 / ?n=0 — для проверки
   const night = periods.includes(fixedLight) ? fixedLight === 'night' : qn ? qn === '1' : Math.random() < (NEW_YEAR ? 0.45 : NIGHT_CHANCE);   // гирлянды ночью красивее
   const chance = Math.random();
@@ -373,7 +373,7 @@ function rollWeather() {
   else if (NAURYZ) runLater(() => showBonus(t('🌷 Наурыз! Собери 7 продуктов для көже')), 900);
   else if (NEW_YEAR && giftHint()) runLater(() => showBonus(t('🎄 Жаңа жылыңызбен! Собирай подарки 🎁')), 900);
 }
-const menuWinter = lightParams.has('w') ? lightParams.get('w') === 'snow' : NEW_YEAR;
+const menuWinter = lightParams.has('w') ? lightParams.get('w') === 'snow' : CFG.snow && NEW_YEAR;
 weather.set(menuWinter, periods.includes(fixedLight) ? period === 'night' : lightParams.get('n') === '1',lightParams.get('w')==='rain',season = rollSeason(lightParams.get('w')));
 delivery.renew(landmarks.districtAt(CFG.deliveryFirst));
 // настоящий персонаж грузится в фоне; до этого бегает временный
@@ -1923,9 +1923,8 @@ function step(real) {
       else{const gap=pedals.target-gasK;gasK+=Math.sign(gap)*Math.min(Math.abs(gap),(gap>0?R.pull:1.25)*dt);}
       if(health<100)health=Math.min(100,health+dt*(CFG.timer?1.1:.5));    // без часов опасны только удары, поэтому сама чинится медленнее
     }
-    // по тротуару машина ползёт: объехать всю пробку там не выйдет
     const kerb=ride().road && (player.st.x>CFG.roadHalf+.1 || player.st.x<avenue.left-.1);
-    walkK+=((kerb?.5:1)-walkK)*(1-Math.exp(-dt*3));
+    walkK+=((kerb?CFG.kerbSlow:1)-walkK)*(1-Math.exp(-dt*3));
     const along=railUntil?1:walkK*Math.cos(player.st.psi||0)*(1-.1*(player.st.slip||0));
     speed = speedAt(player.st.distance) * ride().speed * gasK * along * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK) * (1 + Math.max(.2 * Math.min(1, dashT / .4) * (1 - scooterK), sprintBoost(speedAt(player.st.distance)) * sprintK * toCounter * (1 - .5 * scooterK)));   // на велосипеде и самокате рывок вдвое мягче: они и так быстрее
     cruise = pedals ? speedAt(player.st.distance) * 1.23 * dv.slow : 0;
@@ -2228,7 +2227,7 @@ function step(real) {
     skidT-=dt;scrapeT-=dt;
     if((ps.slip||0)>.35 && speed>6 && !ps.air)feel('slip');
     if((ps.slip||0)>.45 && speed>6 && skidT<=0){skidT=.45;audio.skid();}
-    if((ps.scrape||0)>2.2 && !ps.air){feel('scrape');if(ride().road && scrapeT<=0){scrapeT=.5;runFx.burst(ps,'hit',weather.winter,Math.sign(ps.x));audio.impact('side',.35,false);gasK*=.96;}}
+    if((ps.scrape||0)>2.2 && !ps.air){feel('scrape');if(ride().road && scrapeT<=0){scrapeT=.5;runFx.burst(ps,'hit',weather.winter,Math.sign(ps.x));audio.impact('side',.35,false);}}
   }else feltLane=null;
   updateCamera(real);
   const moving = state === 'run' && dv.phase === 'idle';

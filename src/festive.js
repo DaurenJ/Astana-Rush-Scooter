@@ -2,6 +2,7 @@
 //  • Жаңа жыл (15 декабря – 10 января, см. newyear.js): ёлка, ледовый городок, ночной салют;
 //  • Наурыз (14–25 марта по времени Астаны): юрты, алтыбакан, дастархан, тюльпаны.
 // Проверка: ?ny=1, ?nauryz=1. Всё стоит за тротуаром (x > 9.5) и не участвует в столкновениях.
+import { CFG } from './config.js';
 import * as THREE from 'three';
 import { bake } from './bake.js';
 import { NEW_YEAR, bulbMats } from './newyear.js';
@@ -44,8 +45,8 @@ function horns(c, x, y, k, color) {
 // ---------- новогодняя ёлка ----------
 function makeTree() {
   const g = new THREE.Group();
-  const needle = std(0x14633d, { flatShading: true }), light = std(0x1d7a4b, { flatShading: true }), snow = std(0xf0f7ff);
-  put(g, cyl(5.2, 5.4, 0.35, 28), snow, 0, 0.17, 0);
+  const needle = std(0x14633d, { flatShading: true }), light = std(0x1d7a4b, { flatShading: true }), snow = std(CFG.snow ? 0xf0f7ff : 0x2b9160);
+  put(g, cyl(5.2, 5.4, 0.35, 28), CFG.snow ? snow : std(0xb9b4ab), 0, 0.17, 0);
   put(g, cyl(0.42, 0.5, 1.4, 10), std(0x5b3a22), 0, 0.9, 0);
   const tiers = [[3.5, 3.5, 2.8], [2.95, 3.2, 4.7], [2.35, 2.9, 6.5], [1.75, 2.6, 8.2], [1.1, 2.2, 9.7]];
   tiers.forEach(([r, h, y], i) => {
@@ -302,7 +303,7 @@ const X = 13.7, HALF = 17, OPEN = 62, GAP = 600, CROSS = 320;   // площад�
 export function createFestive(scene) {
   const active = NEW_YEAR || NAURYZ;
   const kinds = [];
-  if (NEW_YEAR) kinds.push(makeTree(), makeIceTown());
+  if (NEW_YEAR) kinds.push(makeTree(), ...(CFG.snow ? [makeIceTown()] : []));
   else if (NAURYZ) { const a = new THREE.Group(); const sw = makeSwing(); a.add(makeAul(), sw); a.userData.seat = sw.userData.seat; kinds.push(a); }
   for (const k of kinds) { k.visible = false; scene.add(k); }
   const fire = NEW_YEAR ? createFireworks(scene) : null;
