@@ -1915,7 +1915,7 @@ function step(real) {
   }
   const wheel=input.wheel();
   drive.show(state==='run');
-  pedals=state==='run' && ride().road && !railUntil ? drive.read(real,speed,track.leadGap) : null;
+  pedals=state==='run' && ride().road && !railUntil ? drive.read(real,speed,track.leadGap,gasK) : null;
   if(pedals){wheel.dx=pedals.dx;wheel.stop=false;if(pedals.turn)wheel.keys=pedals.turn;}      // у машины свой палец: src/drive.js
   if(!locked && !railUntil && player.st.stumbleT<=0){
     player.st.control={...wheel,canCross:()=>lrt.crossingClear(player.st.distance,player.st.distance+(speed+1)*.23) && world.medianClear(speed*.11)};
