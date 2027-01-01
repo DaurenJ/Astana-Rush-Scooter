@@ -63,7 +63,7 @@ function rowsHTML() {
   const row = (key,title,content) => `<div class="row"><b>${th(title)}</b><div class="seg" data-k="${key}" role="group" aria-label="${t(title)}">${content}</div></div>`;
   const languages = LANGS.map(([id,n]) => `<button type="button" data-v="${id}">${n}</button>`).join('');
   return row('lang','Язык',languages) + row('sound','Звук',onOff) + row('scarf','Мамин шарф',onOff) + row('brand','Своя сумка',onOff) +
-    row('ctl','Руль машины',[['finger','Палец'],['arrows','Стрелки']].map(([id,n]) => `<button type="button" data-v="${id}">${t(n)}</button>`).join('')) +
+    row('ctl','Руль машины',[['arrows','Стрелки'],['finger','Палец']].map(([id,n]) => `<button type="button" data-v="${id}">${t(n)}</button>`).join('')) +
     row('swipe','Свайп',[['low','слабо'],['mid','норма'],['high','резко']].map(([id,n]) => `<button type="button" data-v="${id}">${t('Свайп: '+n)}</button>`).join('')) +
     (fsOk ? row('fs','Во весь экран',onOff) : tg?.active ? '' : `<div class="row"><b>${th('Во весь экран')}</b><small>${t('На iPhone: «Поделиться» → «На экран „Домой“» — игра откроется во весь экран.')}</small></div>`);
 }

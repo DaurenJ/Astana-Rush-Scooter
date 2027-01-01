@@ -6,11 +6,11 @@ import { CFG } from './config.js';
 import { feel } from './feel.js';
 import { swipeSense } from './input.js';
 
-// Руль машины: 'finger' — машина едет за пальцем, 'arrows' — стрелки по краям. Переключается в настройках.
-const CTL = 'astanaScooter.ctl', REACH = 14;            // REACH — метров за ход пальца через весь экран
-let way = 'finger'; try { if (localStorage.getItem(CTL) === 'arrows') way = 'arrows'; } catch { /* */ }
+// Руль машины: 'arrows' — стрелки внизу по краям (основной), 'finger' — машина едет за пальцем. Переключается в настройках.
+const CTL = 'astanaScooter.ctl2', REACH = 14;            // REACH — метров за ход пальца через весь экран
+let way = 'arrows'; try { if (localStorage.getItem(CTL) === 'finger') way = 'finger'; } catch { /* */ }
 export const steerWay = () => way;
-export function setSteerWay(v) { way = v === 'arrows' ? 'arrows' : 'finger'; try { localStorage.setItem(CTL, way); } catch { /* */ } }
+export function setSteerWay(v) { way = v === 'finger' ? 'finger' : 'arrows'; try { localStorage.setItem(CTL, way); } catch { /* */ } }
 const css = `
 #drive {position:absolute;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:1;pointer-events:none;display:none;width:min(34%,140px);height:9px;border-radius:9px;background:#0009;border:1px solid #ffffff80;overflow:hidden}
 #drive.on {display:block}
@@ -134,6 +134,12 @@ export function createDrive(root) {
   addEventListener('keydown', e => { if (!pads || e.target.closest?.('input,textarea')) return; if (KEYS[e.code]) shift(KEYS[e.code]); else if (e.code === 'Space') brake.set(true); });
   addEventListener('keyup', e => { if (e.code === 'Space') brake.set(false); });
   addEventListener('blur', free);
+  // обе стрелки сразу — слушаемся той, что нажали последней: при перехвате пальцами руль не замирает
+  let wasL = false, wasR = false, last = 0;
+  function steering() {
+    const l = !!held.left, r = !!held.right; if (l && !wasL) last = -1; if (r && !wasR) last = 1; wasL = l; wasR = r;
+    return l && r ? last : r ? 1 : l ? -1 : 0;
+  }
   return {
     // что выбрано; зовём каждый кадр езды на машине. target — доля полного хода
     // ahead — сколько метров до машины впереди
@@ -147,9 +153,9 @@ export function createDrive(root) {
       if (CFG.autoGas && !held.brake) {
         born += dt; pace += (PACE1 - pace) * dt / (RISE * .45);
         tip.classList.toggle('on', born < 7);
-        return { dx, brake: false, target: Math.min(cap, pace, boxed === null || speed < 1 ? 9 : Math.max(.12, k * boxed / speed)), turn: (held.right ? 1 : 0) - (held.left ? 1 : 0) };
+        return { dx, brake: false, target: Math.min(cap, pace, boxed === null || speed < 1 ? 9 : Math.max(.12, k * boxed / speed)), turn: steering() };
       }
-      return { dx, brake: !!held.brake, target: held.brake ? 0 : Math.min(cap, STEP[gear] * 1.1), turn: (held.right ? 1 : 0) - (held.left ? 1 : 0) };
+      return { dx, brake: !!held.brake, target: held.brake ? 0 : Math.min(cap, STEP[gear] * 1.1), turn: steering() };
     },
     hold(k, v) { held[k] = v; }, slide(m) { slid += m; },
     get gear() { return gear; }, set gear(v) { shift(v - gear, false); },
