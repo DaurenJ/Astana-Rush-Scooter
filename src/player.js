@@ -250,7 +250,7 @@ export function createPlayer(scene) {
   const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const motion={};
   function resetMotion(){
-    selectRide(false); st.aim=st.x;st.vx=st.psi=st.wheel=st.slip=0;st.control=null;
+    selectRide(false); st.aim=st.x;st.vx=st.psi=st.wheel=st.slip=st.drift=st.driftV=st.driftWas=0;st.control=null;
     Object.assign(motion,{stepScale:1,steer:0,shoulder:0,launch:v0,impact:0,age:1,vx:0,push:0,giveSide:1,unloading:false,compression:0,sway:0,bob:0});
     st.footstep=false;
   }
@@ -354,10 +354,10 @@ export function createPlayer(scene) {
       st.glide=Math.max(0,(st.glide||0)-dt);
       if(a)steer(st,dt,{...a,speed});
       else if(st.glide>0)steer(st,dt,{speed,canCross:()=>false});
-      else {st.aim=st.x;st.vx=st.psi=st.wheel=st.slip=0;}
+      else {st.aim=st.x;st.vx=st.psi=st.wheel=st.slip=st.drift=st.driftV=st.driftWas=0;}
     }else{
       st.x=st.fromX+(target-st.fromX)*e;
-      st.aim=st.x;st.vx=st.psi=st.wheel=st.slip=0;
+      st.aim=st.x;st.vx=st.psi=st.wheel=st.slip=st.drift=st.driftV=st.driftWas=0;
     }
     st.control=null;
 

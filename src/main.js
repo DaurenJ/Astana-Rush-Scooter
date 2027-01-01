@@ -1540,7 +1540,7 @@ function updateCamera(dt) {
   // Один непрерывный профиль слежения от асфальта до дальнего тротуара.
   const follow=avenue.classic ? THREE.MathUtils.smoothstep(-player.st.x,CFG.laneWidth,CFG.roadHalf+CFG.median/2) : 0;
   // камера едет сзади вдоль носа и чуть опаздывает за поворотом
-  const chase=state==='run' && !railUntil, psi=chase?player.st.psi||0:0;
+  const chase=state==='run' && !railUntil, psi=chase?(player.st.psi||0)-(player.st.drift||0)*.8:0;   // в заносе камера смотрит по дороге — видно, как ведёт корму
   const followX=chase ? player.st.x-Math.sin(psi)*1.5 : player.st.x*(CFG.camFollowX+(1-CFG.camFollowX)*follow);
   camYaw+=(psi-camYaw)*(1-Math.exp(-dt*4.6));
   const lateral=dynamic?THREE.MathUtils.clamp(followX-camX,-1,1):0;
@@ -1917,7 +1917,7 @@ function step(real) {
       ? THREE.MathUtils.clamp((deliveryS(dv.k) - player.st.distance - 4) / 18, 0, 1) : 1;
     {
       const R=ride(), want=railUntil?1:1.1, rate=want<gasK?.4:R.pull;
-      player.st.night=weather.night;player.st.braking=pedals?pedals.brake||gasK>pedals.target+.03:gasK<.62;
+      player.st.night=weather.night;player.st.brakeHeld=!!pedals?.brake;player.st.braking=pedals?pedals.brake||gasK>pedals.target+.03:gasK<.62;
       // у прилавка машина тормозит и трогается сама
       if(!pedals || dv.phase==='hand' || dv.phase==='corner')gasK+=Math.sign(want-gasK)*Math.min(Math.abs(want-gasK),rate*dt);
       else{const gap=pedals.target-gasK;gasK+=Math.sign(gap)*Math.min(Math.abs(gap),(gap>0?R.pull:1.25)*dt);}
