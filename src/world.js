@@ -1095,7 +1095,7 @@ export function createWorld(scene) {
       avenue.classic ? -18.55 : avenue.yard ? avenue.yardLeft-2.63 : avenue.left-2.63;
     p.obj.position.set(x+side*p.lateral,CFG.curbHeight,dNow-center);
     p.obj.visible=false;
-    p.allowed=!clearFn(side,center,'stroll') && !clearFn(side,center-6,'stroll') &&
+    p.allowed=!crowd.street?.(side,center,13) && !clearFn(side,center,'stroll') && !clearFn(side,center-6,'stroll') &&
       !clearFn(side,center+6,'stroll') && !stops.some(stop=>stop.side===side &&
         stop.obj.visible && Math.abs(dNow-stop.obj.position.z-center)<BAY.end+7);
     if(p.engineer && p.allowed){
@@ -1461,7 +1461,7 @@ export function createWorld(scene) {
   function medianClear(distance){
     return !dividers.some(p=>p.obj.visible && Math.abs(p.obj.position.z+distance)<.95);
   }
-  return { crowd, paving, syncBatches: batcher.sync, installEngineer, walkers, traffic, roofSource, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween, get snowHitCount(){return snowHits;}, get snowStats(){return {throws:snowThrows,courier:courierThrows,hits:snowHits,active:snowPairs.filter(p=>p.ball.visible||p.phase==='burst').length}} };
+  return { nearestStop, crowd, paving, syncBatches: batcher.sync, installEngineer, walkers, traffic, roofSource, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween, get snowHitCount(){return snowHits;}, get snowStats(){return {throws:snowThrows,courier:courierThrows,hits:snowHits,active:snowPairs.filter(p=>p.ball.visible||p.phase==='burst').length}} };
 }
 
 

@@ -161,6 +161,7 @@ export function createCrowd(scene) {
   let room = .65;
   function band() { const edge = ride().road ? -1.35 : -.15, u = Math.random(); return edge + (room - edge) * (ride().road ? Math.sqrt(u) : u); }
   function group(s, side, free, blocked) {
+    if (api.street?.(side, s, 8)) return 0;
     const kind = Math.random(), dir = Math.random() < .5 ? -1 : 1, pace = rnd(.95, 1.6), id = ++crew;
     if ((kind < .2 ? [0] : [0, 7, 14]).some((u) => blocked(side, s + dir * u))) return 0;
     const made = [];
@@ -201,7 +202,7 @@ export function createCrowd(scene) {
   // дверь ближе всего к человеку у стоящего автобуса
   function door(p, buses, xOf) {
     let best = null, near = 16;
-    for (const o of buses) if (o.x * p.side > 0 || p.side < 0 && o.x < -8) for (const u of [.2, .52, .84]) { const s = o.s + o.p.len * u, e = Math.abs(s - p.s); if (e < near) { near = e; best = { o, s, off: p.side * (o.x + p.side * 1.3 - xOf(p.side)) }; } }
+    for (const o of buses) if ((o.type === 'bus' || !o.taken) && (o.x * p.side > 0 || p.side < 0 && o.x < -8)) for (const u of o.type === 'bus' ? [.2, .52, .84] : [.4]) { const s = o.s + o.p.len * u, e = Math.abs(s - p.s); if (e < near) { near = e; best = { o, s, off: p.side * (o.x + p.side * 1.3 - xOf(p.side)) }; } }
     return best;
   }
   function reset(d) { served[1] = served[-1] = null; for (const p of people) p.live = false; far[1] = far[-1] = d + 3; on = true; }
@@ -241,7 +242,7 @@ export function createCrowd(scene) {
       if (danger) { p.scared = true; p.stare = rnd(1, 2.4); } else if (p.scared) { p.stare -= dt; if (p.stare < 0) { p.scared = false; p.act = p.calm; } }
       if (p.stop !== null && moving && !p.scared && p.ready < 99 && ahead < 100) {
         if (p.bus && !api.buses.includes(p.bus.o)) { p.bus = null; p.calm = 'idle'; p.ready = Infinity; }   // уехал без него
-        if (!p.bus) { const at = door(p, api.buses, xOf); if (at && (p.ready -= dt) < 0) { p.bus = at; p.calm = 'walk'; } }
+        if (!p.bus) { const at = door(p, api.buses, xOf); if (at && (p.ready -= dt) < 0) { if (at.o.type !== 'bus') at.o.taken = true; p.bus = at; p.calm = 'walk'; } }
         else {
           p.bus.o.boarding = .3;
           const ds = p.bus.s - p.s, dx = p.bus.off - p.off, way = Math.hypot(ds, dx);
@@ -255,7 +256,11 @@ export function createCrowd(scene) {
       const rush = Math.abs(p.offV);
       p.act = p.scared ? rush > 1.3 ? 'run' : rush > .25 ? 'walk' : 'idle' : p.calm === 'idle' && rush > .25 ? 'walk' : p.calm;
       if (boards) p.act = 'walk';
-      const step = moving && !p.scared ? p.pace : 0; p.s += p.dir * step * dt;
+      // въезд на боковую улицу: пока машина сворачивает — ждём у края, кто уже на «зебре» — поторапливается
+      let hold = false, hurry = 1;
+      if (moving && p.stop === null && !p.scared && p.calm === 'walk' && ahead < 90 && api.turning?.size) { const S = api.turning.get(p.side); if (S !== undefined) { const e = (S - p.s) * p.dir; if (e > 4.9 && e < 6.6) hold = true; else if (Math.abs(S - p.s) <= 4.9) hurry = 1.9; } }
+      if (hold) p.act = 'idle'; else if (hurry > 1) p.act = 'run';
+      const step = moving && !p.scared && !hold ? p.pace * hurry : 0; p.s += p.dir * step * dt;
       // модель смотрит на +z, вперёд по улице — это −z
       const face = p.scared && p.act === 'idle' ? Math.atan2(px - x, d - p.s > 0 ? 3 : 6) : p.calm === 'idle' && p.act === 'idle' ? p.rest : Math.atan2(p.side * p.offV, -p.dir * step || .001);
       if (!boards) p.turn += Math.atan2(Math.sin(face - p.turn), Math.cos(face - p.turn)) * (1 - Math.exp(-dt * (p.scared ? 11 : 5)));
@@ -277,6 +282,6 @@ export function createCrowd(scene) {
   }
   // в дождь и ночью людей меньше
   const weather = (rain, night) => { wet = rain; mood = (rain ? .65 : 1) * (night ? .8 : 1); };
-  const api = { stops: null, buses: [], update, reset, weather, get looks() { return looks; }, get people() { return people; } };
+  const api = { stops: null, buses: [], street: null, turning: null, update, reset, weather, get looks() { return looks; }, get people() { return people; } };
   return api;
 }

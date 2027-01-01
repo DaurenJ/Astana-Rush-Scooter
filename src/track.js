@@ -6,6 +6,7 @@ import { lang } from './i18n.js';
 import * as THREE from 'three';
 import { CFG, laneX, avenue, BAY, bayOffset, latePressure, lateSpeedBoost, ONCOMING } from './config.js';
 import { ride } from './rides.js';
+import { SIDE } from './streets.js';
 import { bake, disposeGeometries } from './bake.js';
 import { makeFleetCar, nextCar } from './fleet.js';
 import { roll } from './vehicleFx.js';
@@ -240,6 +241,7 @@ export function createTrack(scene) {
     if (obj.userData.setStopped) { obj.userData.setStopped(false); obj.userData.arriving = false; }   // из пула — двери закрыты
     if(obj.userData.fleet && (type==='wcar' || type==='limo')) obj.rotation.y=Math.PI;
     if(obj.userData.vehicle) roll(obj,0);
+    if(obj.userData.lifted){obj.userData.lifted=false;obj.position.y=0;}
     obj.rotation.x = obj.rotation.z = 0;
     const o = { type, lane, x: laneX(lane,s), s, v: oncoming, obj, p: obj.userData.p || PROPS[type] };
     if(obj.userData.fleet && obj.rotation.y===0) {
@@ -547,6 +549,7 @@ export function createTrack(scene) {
       for(let j=0;j<3;j++)addCoin(lane,s+j*2,.88);
       return;
     }
+    if(streets?.near(lane===2?1:-1,s,10.5)!=null)return;
     if(lane!==-7 && bayOffset(lane===2?1:-1,s)>0){
       for(let i=-2;i<=2;i++)addCoin(lane,s+2*i,.88);
       return;
@@ -685,10 +688,12 @@ export function createTrack(scene) {
   function wideBuses(d){
     for(const side of [-1,1]){
       const stop=side>0?BAY.right:BAY.left;
+      // такси решаем заранее: оно выезжает из тумана в правой полосе и должно успеть доехать
+      if(side>0 && stop-d<192 && stop>d+CFG.viewDistance && stop!==lastStopBus && callFor!==stop){callFor=stop;cabStop=Math.random()<.42?stop:0;callCab=!!cabStop;}
       if(stop-d>CFG.viewDistance || stop<d+25 || stop===(side>0?lastStopBus:servedLeft))continue;
       if(side>0)lastStopBus=stop; else servedLeft=stop;   // запомнить сразу: иначе автобус ставился заново каждый кадр
       busStops.push(stop); if(busStops.length>8)busStops.shift();
-      if(Math.random()>.62)continue;
+      if(side>0 && callFor===stop && callCab || Math.random()>.62)continue;   // вместо автобуса — такси
       const bus=addObstacle('bus',side>0?1:-4,stop-(side>0?8:3),0,true);
       bus.x=(side>0?CFG.roadHalf:avenue.left)+side*BAY.width/2;
       bus.obj.rotation.y=side>0?Math.PI:0;
@@ -771,10 +776,15 @@ export function createTrack(scene) {
   const lists=new Map([...OWN,...CONTRA].map(([l])=>[l,[]]));
   const holeK=d=>difficulty(d);
   let thin=1, intent=0, clogs=[], nextClog=230, changeT=2, passed=0, close=0, myV=0, leadGap=99, leadV=0;
-  function crowdFrom(d){clogs=[];nextClog=d+230;changeT=2;passed=close=0;for(const l of lists.values())l.next=l.gap=undefined;}
+  let cabStop=0, callFor=-1, callCab=false, streets=null;const turning=new Map();      // где ждут такси; куда сейчас сворачивают (сторона → метр улицы)
+  function crowdFrom(d){cabStop=0;turning.clear();plans[1].S=plans[-1].S=null;clogs=[];nextClog=d+230;changeT=2;passed=close=0;for(const l of lists.values())l.next=l.gap=undefined;}
   const inClog=s=>clogs.some(c=>s>c.from&&s<c.to);
   function crowdCar(lane,at,k,own){
-    const o=addObstacle(Math.random()<.09?'bus':'car',lane,at,own?0:k*16,false,null);
+    const call=own && lane===1 && cabStop && cabStop-at>14 && cabStop-at<40;
+    const o=addObstacle(!call && Math.random()<.09?'bus':'car',lane,at,own?0:k*16,false,call?'taxi':null);
+    const st=streets?.now[own?1:-1], f=own?1:-1;             // этот свернёт на боковую улицу
+    if(!call && st!=null && o.type==='car' && lane===(own?1:-4) && plans[f].off>0){const from=st-f*(SIDE.lane+SIDE.radius),e=(from-at-2.3)*f;if(e>6&&e<(own?36:80)){o.turn={mode:'off',side:f,f,at:st,from,run:0};plans[f].off--;}}
+    if(call){o.cab=1;o.cabAt=cabStop-2;o.push=1.45;cabStop=0;}
     o.k=own?-k:k;o.lateTraffic=true;o.crowd=true;o.vs=null;
     o.want=own?(Math.random()<.5?rnd(10,13):rnd(3.2,5)):0;       // дистанция водителя: у каждого четвёртого большая — там и окно
     o.wob=rnd(.92,1.08);o.x+=rnd(-.14,.14);o.move=0;
@@ -796,6 +806,8 @@ export function createTrack(scene) {
   function crowd(d,base,dt,alive,empty,px){
     for(const l of lists.values())l.length=0;
     for(const o of obstacles){
+      if(o.turn?.mode==='out'){if(o.turn.wait<0)lists.get(o.turn.side>0?1:-4).push(o);continue;}      // уже выезжает — ему уступают
+      if((o.turn||o.cab) && Math.abs(o.x-laneX(o.lane,o.s))>1.7 && !o.bay)continue;   // уже свернул или стоит в кармане
       if(o.type==='walker' || o.p.w<1.2 || !o.crowd && Math.abs(o.x-laneX(o.lane,o.s))>1.9)continue;   // автобус в кармане не мешает
       lists.get(o.lane)?.push(o);
       if(o.shift && o.shift.u<.6 && o.shift.source!==o.lane)lists.get(o.shift.source)?.push(o);
@@ -853,6 +865,8 @@ export function createTrack(scene) {
           if(nose<d+1.6)lim=Math.min(lim,Math.max(0,myV-3.5));
           else if(lead?lead.s-nose>3:true)lim=Math.max(lim,Math.min(free*1.45,lead?Math.max(0,(lead.s-nose-1)*3):99));
         }
+        if(o.turn)lim=Math.min(lim,4.6+Math.max(0,o.turn.from-o.s-o.p.len/2)*.34);
+        if(o.cab===1)lim=Math.min(lim,Math.sqrt(Math.max(0,o.cabAt-o.s)*5)+.5);
         o.lim=o.limT===time?Math.min(o.lim,lim):lim;o.limT=time;
       }
     }
@@ -868,7 +882,9 @@ export function createTrack(scene) {
     }
     for(const o of obstacles){
       if(!o.crowd||o.hurt)continue;
-      if(o.k>0){o.vs=-o.k*base*(o.soft??1);o.slows=o.soft<.8;o.move=o.vs*dt;if(o.shift)glide(o,dt,px,d);else dodge(o,d,px);steer(o,dt);continue;}
+      if(o.turn && turnOff(o,dt))continue;
+      if(o.cab && cabDrive(o,dt,px,d))continue;
+      if(o.k>0){if(o.turn){const e=(o.s+o.p.len/2-o.turn.from);o.soft=Math.min(o.soft??1,Math.max(.5,(4.6+Math.max(0,e)*.34)/Math.max(1,o.k*base)));}o.vs=-o.k*base*(o.soft??1);o.slows=o.soft<.8;o.move=o.vs*dt;if(o.shift)glide(o,dt,px,d);else if(!o.turn)dodge(o,d,px);steer(o,dt);continue;}
       const go=o.limT===time?o.lim:0, was=o.vs;
       o.vs+=Math.max(-16*dt,Math.min((o.slow?2.4:5)*dt,go-o.vs));if(o.vs>go+3)o.vs=go+3;if(o.vs<0)o.vs=0;
       if(o.limT===time && o.lim===0 && o.vs<1)o.vs=0;
@@ -881,7 +897,7 @@ export function createTrack(scene) {
     }
     changeT-=dt;
     if(changeT<=0){changeT=rnd(1.1,2.1)-.4*difficulty(d);tryShift(d,px);}
-    departures(d,px,dt);
+    departures(d,px,dt);sideTraffic(d,px,dt,base);
   }
   // ---------- траектории ----------
   // Машина едет по кривой: сдвиг вбок зависит от пройденных метров, а не от времени, поэтому стоя никто вбок не ползёт,
@@ -911,7 +927,7 @@ export function createTrack(scene) {
   // Попутные сами ищут, где быстрее: упёрся в медленного и рядом свободнее — перестраивается.
   function tryShift(d,px){
     if(obstacles.filter(o=>o.shift&&o.k<0).length>=3)return;
-    const pool=obstacles.filter(o=>o.crowd&&o.k<0&&!o.hurt&&!o.shift&&o.type==='car'&&o.s>d+9&&o.s<d+95&&o.vs>2);
+    const pool=obstacles.filter(o=>o.crowd&&o.k<0&&!o.hurt&&!o.shift&&!o.turn&&!o.cab&&o.type==='car'&&o.s>d+9&&o.s<d+95&&o.vs>2);
     let pick=null,best=8;
     for(const o of pool){
       const here=room(o,o.lane);
@@ -937,21 +953,107 @@ export function createTrack(scene) {
   function departures(d,px,dt){
     letOut={};
     for(const o of obstacles){
-      if(o.type!=='bus'||o.crowd||o.hurt||o.v||o.k||o.stopAt!==undefined&&o.s<o.stopAt)continue;
+      if(o.type!=='bus'&&o.cab!==3||o.crowd||o.hurt||o.v||o.k||o.stopAt!==undefined&&o.s<o.stopAt)continue;
       const left=o.x<-8, ahead=o.s-d, lane=left?-4:1;
+      if(o.cab===3)o.dwell??=rnd(3,5.5);
       o.dwell??=Math.random()<.75?rnd(1.2,3.8):Infinity;
       if(ahead>126||(o.dwell-=dt)>0||o.dwell===Infinity)continue;
       if(o.boarding>0&&o.dwell>-3.5){o.boarding-=dt;continue;}          // последний пассажир у двери
-      o.obj.userData.setStopped(false);
+      o.obj.userData.setStopped?.(false);
       o.closed=true;o.obj.userData.turnSignal=time%.62<.36?1:0;      // левый поворотник
       const near=left ? Math.abs(px-laneX(-4,o.s))<2.4&&ahead>-14&&ahead<95 : ahead>-o.p.len-5&&ahead<Math.max(26,myV*1.5);
       const busy=lists.get(lane).some(q=>q!==o&&!q.hurt&&(left ? q.s+q.p.len>o.s-5&&q.s<o.s+o.p.len+12+Math.abs(q.vs||0)*1.4 : q.s+q.p.len>o.s-4-Math.max(0,(q.vs||0)-1.5)*1.3&&q.s<o.s+o.p.len+4));
       if(!near)letOut[left?'left':'right']=o;
       if(near||busy)continue;
-      o.crowd=o.lateTraffic=true;o.lane=lane;o.k=left?.4:-.43;o.vs=0;o.soft=0;o.slow=true;o.want=rnd(6,9);o.wob=1;o.move=0;o.bay=true;
+      o.crowd=o.lateTraffic=true;o.lane=lane;o.k=left?.4:-.43;o.vs=0;o.soft=0;o.slow=true;o.want=rnd(6,9);o.wob=1;o.move=0;o.bay=true;o.cab=0;o.push=1;
       setPath(o,laneX(lane,o.s),24,0);
     }
   }
+  // Такси к остановке: правый поворотник, плавно в карман, встало; дальше им занимается departures()
+  function cabDrive(o,dt,px,d){
+    if(o.cab===1 && o.cabAt-o.s<24 && !o.shift){setPath(o,CFG.roadHalf+BAY.width/2,16,.2);o.cab=2;}
+    if(o.cab!==2)return false;
+    const go=Math.min(Math.sqrt(Math.max(0,o.cabAt-o.s)*4.4)+.35,9);
+    o.vs+=Math.max(-9*dt,Math.min(3*dt,go-o.vs));o.move=Math.max(0,Math.min(o.vs*dt,o.cabAt-o.s));
+    o.slows=true;if(o.shift)glide(o,dt,px,d);steer(o,dt);
+    if(o.cabAt-o.s<.12){o.cab=3;o.crowd=false;o.k=0;o.v=0;o.vs=0;o.move=0;o.shift=null;o.obj.userData.turnSignal=0;o.obj.rotation.y=Math.PI;}
+    return true;
+  }
+  // ---------- боковые улицы ----------
+  // Поворот: прямая, дуга в четверть круга, снова прямая. Считаем центр машины.
+  const R=SIDE.radius;
+  function swapBox(o,centre){const p=o.p;o.p={...p,w:p.len,len:p.w,top:[[0,p.w,1.5]]};o.s=centre-o.p.len/2;}
+  // съезжает с проспекта; true — движение уже посчитано здесь
+  function turnOff(o,dt){
+    const t=o.turn;if(t.mode!=='off')return false;
+    const f=t.f,c=o.s+o.p.len/2;
+    if(t.run===0){
+      o.obj.userData.turnSignal=time%.52<.34?-1:0;          // правый
+      if((c-t.from)*f<0)return false;
+      t.lane=o.x;
+    }
+    const v=Math.min(6.5,4.6+Math.max(0,t.run-R*1.57)*.25);o.vs=f*v;o.move=0;o.slows=t.run<4;
+    t.run+=v*dt;
+    const a=Math.min(Math.PI/2,t.run/R),rest=Math.max(0,t.run-R*Math.PI/2);
+    const x=t.lane+t.side*(R*(1-Math.cos(a))+rest),s=t.from+f*R*Math.sin(a);
+    if(!t.swapped && a>.95){t.swapped=true;swapBox(o,s);}
+    o.x=x;o.s=s-o.p.len/2;o.obj.rotation.y=Math.atan2(t.side*Math.sin(a),-f*Math.cos(a));o.was=x;
+    lift(o,t.side);
+    if(rest>46){o.s=-1e6;}                                   // уехал вглубь улицы
+    return true;
+  }
+  const lift=(o,side)=>{const e=side>0?o.x-CFG.roadHalf:avenue.left-o.x;o.obj.userData.lifted=true;o.obj.position.y=(CFG.curbHeight+.026)*THREE.MathUtils.smoothstep(e,-1.1,.7);};
+  // выезжает на проспект: ждёт у «зебры», потом дугой в крайнюю полосу
+  function comeOut(o,dt,d,px){
+    const t=o.turn,f=t.f,lane=t.side>0?1:-4,lx=laneX(lane,t.at),arcS=t.at+f*SIDE.lane;
+    const ahead=arcS-d,slow=o.vs||0;
+    let go=5.2;
+    if(t.run<t.wait){                                        // подъезжает к линии
+      go=Math.min(go,Math.sqrt(Math.max(0,t.wait-t.run)*4)+.2);
+      const near=ahead>-10&&ahead<(t.side>0?Math.max(30,myV*1.7):Math.abs(px-lx)<2.4?105:20);
+      const busy=lists.get(lane).some(q=>!q.hurt&&(f>0 ? q.s+q.p.len>arcS-9-Math.max(0,(q.vs||0)-3)*1.6&&q.s<arcS+13 : q.s<arcS+9+Math.abs(q.vs||0)*1.6&&q.s+q.p.len>arcS-13));
+      if(!near&&ahead<125)letOut[f>0?'right':'left']??={s:arcS-3,p:{len:6}};           // водители пропускают
+      if(t.wait-t.run<2.2&&!near&&!busy)t.wait=-1;
+    }
+    o.vs=Math.max(0,slow+Math.max(-7*dt,Math.min(2.6*dt,go-slow)));if(t.wait>=0)o.vs=Math.min(o.vs,Math.max(0,(t.wait-t.run)/Math.max(dt,.001)));
+    t.run+=o.vs*dt;o.obj.userData.turnSignal=time%.52<.34?-1:0;
+    const arc=t.run-t.lead,a=Math.max(0,Math.min(Math.PI/2,arc/R));
+    const x=arc<0?lx+t.side*(R-arc):lx+t.side*R*(1-Math.sin(a)),s=arcS+f*R*(1-Math.cos(a));
+    if(t.swapped && a>.6){t.swapped=false;swapBox(o,s);}
+    o.x=x;o.s=s-o.p.len/2;o.obj.rotation.y=Math.atan2(-t.side*Math.cos(a),-f*Math.sin(a));lift(o,t.side);
+    if(t.wait<0 && !o.crowd)turning.set(t.side,t.at);
+    if(arc>=R*Math.PI/2){
+      o.turn=null;o.crowd=o.lateTraffic=true;o.lane=lane;o.k=f>0?-.43:.4;o.v=0;o.want=rnd(5,8);o.wob=1;o.slow=true;o.move=0;
+      o.x=lx;o.was=lx;o.obj.rotation.y=f>0?Math.PI:0;o.obj.position.y=0;o.obj.userData.turnSignal=0;
+      if(f<0){o.soft=Math.min(1,o.vs/Math.max(1,o.k*(cruiseV||16)));o.v=0;}
+    }
+  }
+  let cruiseV=0;
+  function sideTraffic(d,px,dt,base){
+    cruiseV=base;turning.clear();if(!streets)return;
+    for(const side of [1,-1]){
+      const S=streets.now[side];if(S===null)continue;
+      const f=side>0?1:-1, lane=side>0?1:-4, ahead=S-d;
+      const plan=plans[side];if(plan.S!==S){plan.S=S;plan.off=Math.random()<.85?1+(Math.random()<.4?1:0):0;plan.out=Math.random()<.8;}
+      if(plan.out && ahead>40 && ahead<150){                 // на улице уже ждёт машина
+        plan.out=false;
+        const o=addObstacle('car',lane,S,0,false,null);
+        o.turn={mode:'out',side,f,at:S,run:1.6,lead:8,wait:3.5,swapped:true};o.vs=0;swapBox(o,S+f*SIDE.lane);o.lateTraffic=true;
+        comeOut(o,1e-4,d,px);
+      }
+      if(plan.off>0 && ahead>16 && ahead<118){
+        const from=S-f*(SIDE.lane+R);
+        const o=lists.get(lane).find(o=>o.crowd&&!o.hurt&&!o.shift&&!o.turn&&!o.cab&&o.type==='car'&&(from-o.s-o.p.len/2)*f>7&&(from-o.s-o.p.len/2)*f<46&&ahead-myV*((from-o.s-o.p.len/2)*f/7+.6)>-2);      // успеет свернуть у нас на глазах
+        if(o){o.turn={mode:'off',side,f,at:S,from,run:0};plan.off--;}
+      }
+    }
+    for(const o of obstacles){
+      if(!o.turn||o.hurt)continue;
+      if(o.turn.mode==='out')comeOut(o,dt,d,px);
+      else if(o.turn.run<15 && (o.turn.from-o.s-o.p.len/2)*o.turn.f<15)turning.set(o.turn.side,o.turn.at);
+    }
+  }
+  const plans={1:{S:null,off:0,out:false},'-1':{S:null,off:0,out:false}};
   // Кузов смотрит вдоль своей траектории; в полосе водитель чуть «дышит», а не едет по линейке
   function steer(o,dt){
     const fwd=o.k<0, go=Math.abs(o.move);
@@ -1400,6 +1502,7 @@ export function createTrack(scene) {
       const hidden = storm && -z - o.p.len/2 > (scene.fog?.far ?? CFG.viewDistance) + 2;
       const blocksPath = hidden && (Math.abs(o.x-laneX(0)) <= o.p.w/2+.45 ||
         o.taxiWeave || o.merge || o.rover || o.jay);
+      if(o.s<-1e5)o.obj.position.y=0;
       if (z > 14 || blocksPath || o.crowd && o.k<0 && o.s>d+CFG.viewDistance+20) { give(o.type, o.obj); continue; }
       o.obj.position.set(o.x, o.obj.userData.vehicle ? o.obj.position.y : (o.lane===2||o.lane===avenue.leftWalk||o.jay&&o.x>CFG.roadHalf ? CFG.curbHeight-.15 : 0), z);
       if(o.hurt)tumble(o,dt);
@@ -1757,8 +1860,8 @@ export function createTrack(scene) {
 
   reset();
   // автобусы, которые уже стоят у остановки с открытыми дверями, — толпа в них садится (crowd.js)
-  const atStop=()=>obstacles.filter(o=>o.type==='bus' && !o.crowd && !o.hurt && !o.closed && !o.v && !o.k && (o.stopAt===undefined || o.s>=o.stopAt));
-  return { atStop, set cruise(v) { cruise = v; }, set intent(v) { intent = v; }, bump, get passed() { return passed; }, get close() { return close; }, get leadGap() { return leadGap; }, get leadV() { return leadV; }, get clogs() { return clogs; }, addGate, fling, takeFright, clearVehicles, stopsNear: (a, b) => stopsBetween(a, b).length > 0, busStops, clearAhead,  setToyCheck(fn){toyAt=fn;}, warmTraffic, stock:()=>[...Object.values(pools).flat(),...Object.values(powerPool).flat()], setRoofSource(fn){roofSource=fn;}, setDropSource(fn){dropAt=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
+  const atStop=()=>obstacles.filter(o=>(o.type==='bus'||o.cab===3) && !o.crowd && !o.hurt && !o.closed && !o.v && !o.k && (o.stopAt===undefined || o.s>=o.stopAt));
+  return { atStop, turning, setStreets(x){streets=x;}, set cruise(v) { cruise = v; }, set intent(v) { intent = v; }, bump, get passed() { return passed; }, get close() { return close; }, get leadGap() { return leadGap; }, get leadV() { return leadV; }, get clogs() { return clogs; }, addGate, fling, takeFright, clearVehicles, stopsNear: (a, b) => stopsBetween(a, b).length > 0, busStops, clearAhead,  setToyCheck(fn){toyAt=fn;}, warmTraffic, stock:()=>[...Object.values(pools).flat(),...Object.values(powerPool).flat()], setRoofSource(fn){roofSource=fn;}, setDropSource(fn){dropAt=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }
 
 

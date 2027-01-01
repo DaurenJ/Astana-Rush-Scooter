@@ -1,6 +1,7 @@
 // Astana Rush — этап 1: дорога, персонаж, бег, полосы, прыжок, подкат, камера.
 import * as THREE from 'three';
 import { setBend, bendAt, cutLong } from './bend.js';   // раньше всех материалов
+import { createStreets } from './streets.js';
 import { CFG, avenue, laneX, bayOffset, hardStage, latePressure, ONCOMING, guardRecoveryTime, mistakePenalty, coinTimeAt } from './config.js';
 import { createInput } from './input.js';
 import { RIDES, GARAGE, ride, rideId, chooseRide, lastCar } from './rides.js';
@@ -239,6 +240,10 @@ function deliveryNear(s, before, after) {
 // у прилавков справа не ставим деревья, остановки и фонари (столб прошёл бы сквозь павильон)
 const nearShop = (s) => deliveryNear(s, 9, 9);
 let turns = null, eventsRef = null, railway = null;
+// боковые улицы: место свободно, если рядом нет остановки, достопримечательности, прилавка и праздника
+const streets = createStreets(scene, { free: (side, S) => Math.abs(S - world.nearestStop(side, S)) > 38 && !(side > 0 && Math.abs(S - 270) < 48)
+  && !deliveryNear(S, 20, 20) && ![-16, -8, 0, 8, 16].some((o) => landmarks.clear(side, S + o, 'building', { from: -4, to: 4 }) || landmarks.clear(side, S + o, 'tree') || landmarks.clear(side, S + o, 'lamp') || landmarks.clear(side, S + o, 'stroll') || eventsRef?.clearAt(side, S + o, 'tree')) });
+world.crowd.street = (side, s, pad) => streets.near(side, s, pad);
 const clearZones = (side, s, kind, footprint) =>
   (kind==='median' && (landmarks.lrtAt(s) || landmarks.lrtAt(s-25)))
   || (kind==='stroll' && (deliveryNear(s,12,16) || eventsRef?.clearAt(side,s,'tree')))
@@ -250,7 +255,7 @@ const clearZones = (side, s, kind, footprint) =>
   || Math.abs(s-Math.round((s-60)/CFG.crossEvery)*CFG.crossEvery-60)<13))
   || (avenue.yard && (kind === 'cross' || kind === 'mlamp' || kind === 'stop' || (kind === 'tree' && nearShop(s))))
   || (avenue.wide && (kind === 'cross' || kind === 'mlamp' || (side < 0 && kind === 'tree' && nearShop(s)))) || landmarks.clear(side, s, kind, footprint) || (side > 0 && (kind === 'tree' || kind === 'stop' || kind === 'lamp') && nearShop(s))
-  || (turns ? turns.clearAt(side, s, kind) : false) || (eventsRef ? eventsRef.clearAt(side, s, kind) : false) || !!railway?.clearAt(side, s, kind, footprint)
+  || (kind !== 'stroll' && streets.clearAt(side, s, kind, footprint)) || (turns ? turns.clearAt(side, s, kind) : false) || (eventsRef ? eventsRef.clearAt(side, s, kind) : false) || !!railway?.clearAt(side, s, kind, footprint)
   || (kind === 'mlamp' && landmarks.lrtAt(s));
 world.paving.reset((s) => avenue.park ? 'park' : avenue.yard ? 'yard' : avenue.wide ? 'wide' : landmarks.streetAt(s));
 world.refresh(0, clearZones, landmarks.districtAt);
@@ -260,6 +265,7 @@ track.setGateCheck(landmarks.gateBetween);
 track.setStopsCheck((a, b) => world.stopsBetween(a, b));
 track.setRoofSource(world.roofSource);
 track.setDropSource(landmarks.dropAt);
+track.setStreets(streets);
 track.setToyCheck((s) => events.feastAt(s, 10));
 track.setWinterCheck(() => weather.winter);
 track.setDeliveryCheck((s, b, a) => deliveryNear(s, b, a) || (turns ? turns.near(s, b, a) : false) || !!railway?.near(s, b, a));   // у арок с городами дорога пустая
@@ -335,7 +341,7 @@ const periods = ['dawn', 'day', 'sunset', 'night'];
 let period = periods.includes(fixedLight) ? fixedLight : 'day';
 weather.onChange((on, night, rain) => {
   const fogC = lighting.set(on, night, period);
-  world.setRain?.(rain);
+  world.setRain?.(rain); streets.setRain(rain);
   world.setWinter(on);
   setTreesWinter(on, weather.season);
   player.setSeason(weather.season);
@@ -368,7 +374,7 @@ function rollWeather() {
   const chance = Math.random();
   season = rollSeason(q);
   period = night ? 'night' : periods.includes(fixedLight) ? fixedLight : qn === '0' ? 'day'
-    : chance < 0.22 ? 'dawn' : chance < 0.6 ? 'sunset' : 'day';
+    : chance < 0.18 ? 'dawn' : chance < 0.64 ? 'sunset' : 'day';
   const rain=q ? q==='rain' : !on && Math.random()<.24;
   weather.set(on, night, rain, season);
   const rival = challenge.rival;
@@ -1456,7 +1462,7 @@ function resetRun() {
   track.reset();
   landmarks.reset();                          // новый забег — новый порядок районов
   dvPlan.length = 0;
-  world.refresh(0);
+  streets.reset(); world.refresh(0);
   input.clear();
   state = 'run'; deadT = 0; runT = 0; speed = CFG.speedStart;
   gasK = ride().road ? .55 : .9; nearSeen=nearRow=paidHundred=0; drive.reset(); health = 100; camYaw = 0;  skid?.reset();
@@ -2033,7 +2039,7 @@ function step(real) {
   const block500=Math.floor(player.st.distance/500);
   const cheering=state==='run' && block500>0 && player.st.distance%500<55;
   if(cheering && block500>Math.floor(fromD/500)) runFx.celebrate?.(player.st);
-  world.crowd.buses=track.atStop();
+  world.crowd.buses=track.atStop(); streets.update(player.st.distance); world.crowd.turning=track.turning;
   world.update(dt,speed,player.st.distance,perf.level,player.st.x,cheering,perf.traffic,player.st.y,state==='run');
   placeLabel = landmarks.update(player.st.distance);
   if (avenue.classic) placeLabel = lrt.update(dt, player.st.distance, !!railUntil && dv.left, !!railUntil) || placeLabel;
@@ -2448,7 +2454,7 @@ requestAnimationFrame(frame);
 // Диагностические команды только по явной ссылке ?debug=1.
 // Обычная игра предоставляет загрузчику лишь безопасный статус.
 if (debugMode) window.__THREE = THREE;
-window.__game = debugMode ? { get crowd(){return world.crowd;},
+window.__game = debugMode ? { streets, get crowd(){return world.crowd;},
   avenue, deliveryS, landmarks, dv, delivery, inspector, bully, weather, lrt, events, cityHumor, turns, selectRoad, startGame, setPause, audio, camera, scene, renderer,
   get railway() { return railway; }, tazy, lighting, get menuK() { return menuK; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, perf, drive, nudge:(dx)=>input.nudge(dx), get health(){return health;}, get gasK(){return gasK;}, act: (a) => {if(!railInput(a)){

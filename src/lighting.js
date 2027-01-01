@@ -16,7 +16,7 @@ const palettes = {
   day:    ['#c2d4f5','#78a3db','#82a6d8','#a7b9d6','#b4c4dc'],
   snow:   ['#648bad','#83a2bc','#b3b8be','#b0babe','#c4ccd1'],
   dawn:   ['#769ac2','#79a3c9','#8d95ac','#a9a3b2','#b5aab4'],
-  sunset: ['#8397bb','#a79cb2','#df9e82','#e3ac88','#e6b48e'],
+  sunset: ['#5f86bd','#9db0c8','#efcba0','#f3c98d','#efcb9c'],     // золотой час
   // сезоны днём: весной — розоватая дымка, осенью — золотистый низ
   spring: ['#30719d','#4f99c4','#8db8cc','#a6b8bf','#b3c1c6'],
   autumn: ['#30719d','#4f99c4','#8db8cc','#aeb6b6','#bdbfbb'],
@@ -32,7 +32,7 @@ const LIGHT = {
   day:      {sky:0xdfe8f5,ground:0x8c8880,hemi:.5,sun:0xffefd6,power:3.3,exp:.98,shade:1,   contact:.52,fog:.48,gloss:.55},
   snow:     {sky:0xe2eaf2,ground:0xc4c9ce,hemi:.55,sun:0xffefd8,power:2.5,exp:1.02,shade:.95, contact:.5, fog:.42,gloss:.55},
   dawn:     {sky:0xe0e0ea,ground:0x8d8684,hemi:.6,sun:0xffd9b4,power:2.9,exp:1.12,shade:1,   contact:.5, fog:.46,gloss:.72},
-  sunset:   {sky:0xd8d6dc,ground:0x8a7a6c,hemi:.6, sun:0xffb673,power:3.6,exp:1.16,shade:1,   contact:.52,fog:.46,gloss:.75},
+  sunset:   {sky:0xbfd0ee,ground:0xa98556,hemi:.62,sun:0xffa94f,power:5.4,exp:1.08,shade:.94,contact:.5, fog:.6,gloss:.8},   // золотой час: тёплое солнце, прохладные тени
   spring:   {sky:0xdfe8ee,ground:0x8c8a82,hemi:.5, sun:0xfff0de,power:3.2,exp:1.04,shade:1,   contact:.52,fog:.44,gloss:.6},
   autumn:   {sky:0xdfe5ea,ground:0x8f867a,hemi:.5, sun:0xffe6c4,power:3.2,exp:1.04,shade:1,  contact:.54,fog:.44,gloss:.6},
   night:    {sky:0x9aa8c4,ground:0x857668,hemi:.8,sun:0xb4caff,power:.8, exp:1.2, shade:.6,  contact:.44,fog:.4,gloss:.42},
@@ -218,7 +218,7 @@ function landmarksAt(ctx, base, x0, gold, night, windows) {
   }
   ctx.fillStyle = fill;
 }
-const cityTint = mode => /night|polar/.test(mode) ? 0x060a18 : mode === 'sunset' ? 0x6a5560 : mode === 'dawn' ? 0x5d6472 : mode === 'snow' ? 0x7d8ea3 : mode === 'spring' || mode === 'autumn' ? 0x6d7a86 : 0x5a76a0;
+const cityTint = mode => /night|polar/.test(mode) ? 0x060a18 : mode === 'sunset' ? 0x8f7468 : mode === 'dawn' ? 0x5d6472 : mode === 'snow' ? 0x7d8ea3 : mode === 'spring' || mode === 'autumn' ? 0x6d7a86 : 0x5a76a0;
 function paintSkyline(ctx, mode) {
   const night = mode === 'night' || mode === 'polar' || mode === 'rainnight';
   const wet = mode === 'rain' || mode === 'rainnight';
@@ -272,13 +272,19 @@ function makeSky(scene,onSky) {
   let current=null;
   const shots={};
   // Сборка неба из готового слоя облаков: дёшево, вызывается и при смене силуэта.
+  // золотой час: верх неба голубее, к горизонту — золото, вокруг солнца свечение
+  function gild() {
+    const g=ctx.createLinearGradient(0,0,0,horizon);
+    g.addColorStop(0,'rgba(70,122,204,.7)');g.addColorStop(.45,'rgba(140,176,220,.6)');g.addColorStop(.74,'rgba(246,208,152,.5)');g.addColorStop(1,'rgba(255,200,116,.8)');
+    ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  }
   function compose(mode) {
     const colors=palettes[mode];
     const gradient=ctx.createLinearGradient(0,0,0,horizon);
     [0,0.52,0.79,0.95,1].forEach((p,i)=>gradient.addColorStop(p,colors[i]));
     ctx.fillStyle=gradient; ctx.fillRect(0,0,W,H);
     const shot=shots[mode];
-    if(shot){ ctx.drawImage(shot,0,0,W,H); paintSkyline(ctx,mode); texture.needsUpdate=true; onSky?.(canvas,mode); return; }
+    if(shot){ ctx.drawImage(shot,0,0,W,H); if(mode==='sunset')gild(); paintSkyline(ctx,mode); texture.needsUpdate=true; onSky?.(canvas,mode); return; }
     const dusk=mode==='sunset', warm=dusk||mode==='dawn';
     const x=W*(dusk?0.789:0.711), y=horizon-(dusk?36:62);
     if(warm) {
@@ -362,6 +368,18 @@ function makeContacts(scene) {
   return update;
 }
 
+// Солнце золотого часа: диск и широкое свечение. Дома его закрывают, изгиб дороги не трогает.
+function makeSun(scene) {
+  const c=document.createElement('canvas');c.width=c.height=256;
+  const g=c.getContext('2d'),grad=g.createRadialGradient(128,128,0,128,128,128);
+  for(const [at,col] of [[0,'rgba(255,252,232,1)'],[.045,'rgba(255,246,210,1)'],[.065,'rgba(255,222,150,.72)'],[.16,'rgba(255,196,104,.4)'],[.42,'rgba(255,170,76,.14)'],[1,'rgba(255,150,60,0)']])grad.addColorStop(at,col);
+  g.fillStyle=grad;g.fillRect(0,0,256,256);
+  const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;
+  const disc=new THREE.Mesh(new THREE.PlaneGeometry(1,1),straight(new THREE.MeshBasicMaterial({map,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false,toneMapped:false})));
+  disc.name='Golden sun';disc.frustumCulled=false;disc.visible=false;disc.scale.setScalar(560);disc.userData.cut=true;
+  disc.onBeforeRender=(r,s,camera)=>{disc.quaternion.copy(camera.quaternion);};
+  scene.add(disc);return disc;
+}
 export function createLighting(scene,sun,hemi,renderer,range) {
   // Небо освещает всё вокруг: из него собирается карта окружения для бликов и мягкого света
   const pmrem=new THREE.PMREMGenerator(renderer), eq=document.createElement('canvas'); eq.width=256; eq.height=128;
@@ -380,7 +398,7 @@ export function createLighting(scene,sun,hemi,renderer,range) {
   }
   const paint=makeSky(scene,light), contacts=makeContacts(scene), backdrop=createBackdrop(scene);
   towerAhead=backdrop.tower;
-  const direction=new THREE.Vector3();
+  const direction=new THREE.Vector3(), disc=makeSun(scene);
   scene.fog=new THREE.Fog(0xe4f2fc,range*0.45,range);
   sun.shadow.normalBias=0.025;
   sun.shadow.camera.updateProjectionMatrix();
@@ -412,9 +430,10 @@ export function createLighting(scene,sun,hemi,renderer,range) {
     skyReflection.uEnvGround.value.set(L.ground).multiplyScalar(night?0.18:0.34);
     skyReflection.uEnvStrength.value=L.gloss;
     // закат и рассвет: солнце низко впереди — длинные тени тянутся к камере
-    if(warm && !wet) direction.set(period==='sunset'?-6:6,4.3,-12.5);
+    if(warm && !wet) direction.set(period==='sunset'?-5:6,period==='sunset'?3.7:4.3,-12.5);
     else direction.set(-8,night?10:wet?16:13,night?-6:6);
     skyReflection.uSunDir.value.copy(direction).normalize();
+    disc.visible=mode==='sunset';disc.position.copy(skyReflection.uSunDir.value).multiplyScalar(620);
     skyReflection.uSunColor.value.set(L.sun);
     // блик солнца в окнах: ярче всего на закате, в пасмурную погоду и ночью нет
     skyReflection.uLamps.value=night?1:0;
