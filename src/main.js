@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { setBend, bendAt, cutLong } from './bend.js';   // раньше всех материалов
 import { createStreets } from './streets.js';
+import { createPuddles } from './puddles.js';
 import { CFG, avenue, laneX, bayOffset, hardStage, latePressure, ONCOMING, guardRecoveryTime, mistakePenalty, coinTimeAt } from './config.js';
 import { createInput } from './input.js';
 import { RIDES, GARAGE, ride, rideId, chooseRide, lastCar } from './rides.js';
@@ -334,6 +335,9 @@ turns = createTurns({
 const PLACE_TIME = 5;                            // пробежал мимо знаменитого места Казахстана — немного времени в подарок
 let turnYaw = 0, jamWarned = -1;
 const UP = new THREE.Vector3(0, 1, 0);
+// лужи: в дождь на всей дороге, иногда и в сухую погоду после дождя; ?pud=0…1 — для проверки
+let dampness = 0, splashT = 0;
+const puddles = createPuddles(scene, world.asphalt);
 const weather = createWeather(scene);
 const lightParams = new URLSearchParams(location.search);
 const fixedLight = lightParams.get('light');
@@ -341,7 +345,7 @@ const periods = ['dawn', 'day', 'sunset', 'night'];
 let period = periods.includes(fixedLight) ? fixedLight : 'day';
 weather.onChange((on, night, rain) => {
   const fogC = lighting.set(on, night, period);
-  world.setRain?.(rain); streets.setRain(rain);
+  world.setRain?.(rain); streets.setRain(rain); puddles.set(on ? 0 : rain ? 1 : dampness, rain, night);
   world.setWinter(on);
   setTreesWinter(on, weather.season);
   player.setSeason(weather.season);
@@ -376,6 +380,7 @@ function rollWeather() {
   period = night ? 'night' : periods.includes(fixedLight) ? fixedLight : qn === '0' ? 'day'
     : chance < 0.18 ? 'dawn' : chance < 0.64 ? 'sunset' : 'day';
   const rain=q ? q==='rain' : !on && Math.random()<.24;
+  dampness=lightParams.has('pud') ? +lightParams.get('pud') : Math.random()<.45 ? rnd(.35,.7) : 0;      // дождь прошёл, лужи остались
   weather.set(on, night, rain, season);
   const rival = challenge.rival;
   if (rival) runLater(() => showBonus(t('⚔️ Обгони: {0} · {1} м', rival.name, rival.dist)), 900);
@@ -2040,6 +2045,7 @@ function step(real) {
   const cheering=state==='run' && block500>0 && player.st.distance%500<55;
   if(cheering && block500>Math.floor(fromD/500)) runFx.celebrate?.(player.st);
   world.crowd.buses=track.atStop(); streets.update(player.st.distance); world.crowd.turning=track.turning;
+  { const k=puddles.update(dt,player.st.distance,player.st.x,speed,player.vehicle,track.obstacles,perf.level,state==='run' && !railUntil,player.st.air); splashT-=dt; if(k>0 && splashT<=0){splashT=.16;audio.splash?.(k*Math.min(1,speed/18));} }
   world.update(dt,speed,player.st.distance,perf.level,player.st.x,cheering,perf.traffic,player.st.y,state==='run');
   placeLabel = landmarks.update(player.st.distance);
   if (avenue.classic) placeLabel = lrt.update(dt, player.st.distance, !!railUntil && dv.left, !!railUntil) || placeLabel;

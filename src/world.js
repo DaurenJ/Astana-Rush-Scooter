@@ -1461,7 +1461,7 @@ export function createWorld(scene) {
   function medianClear(distance){
     return !dividers.some(p=>p.obj.visible && Math.abs(p.obj.position.z+distance)<.95);
   }
-  return { nearestStop, crowd, paving, syncBatches: batcher.sync, installEngineer, walkers, traffic, roofSource, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween, get snowHitCount(){return snowHits;}, get snowStats(){return {throws:snowThrows,courier:courierThrows,hits:snowHits,active:snowPairs.filter(p=>p.ball.visible||p.phase==='burst').length}} };
+  return { asphalt:[...asphalt.map(o=>o.material),apronMaterial], nearestStop, crowd, paving, syncBatches: batcher.sync, installEngineer, walkers, traffic, roofSource, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween, get snowHitCount(){return snowHits;}, get snowStats(){return {throws:snowThrows,courier:courierThrows,hits:snowHits,active:snowPairs.filter(p=>p.ball.visible||p.phase==='burst').length}} };
 }
 
 

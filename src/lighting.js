@@ -101,6 +101,7 @@ let skyDome = null;
 export const skyReflection = {
   uEnvTop: { value: new THREE.Color(0x7fc1ef) },
   uEnvHorizon: { value: new THREE.Color(0xdcedfa) },
+  uZenith: { value: new THREE.Color(0x78a3db) },             // цвет неба над головой: его видно в луже под ногами
   uEnvGround: { value: new THREE.Color(0x3a3833) },
   uEnvStrength: { value: 0.55 },
   // солнце для бликов на стёклах: направление (мир), цвет, сила блика по режиму
@@ -425,7 +426,7 @@ export function createLighting(scene,sun,hemi,renderer,range) {
     contacts.tone(L.contact,night);
     const sky=palettes[mode];
     skyReflection.uEnvTop.value.set(sky[2]);
-    skyReflection.uEnvHorizon.value.set(sky[4]);
+    skyReflection.uEnvHorizon.value.set(sky[4]);skyReflection.uZenith.value.set(sky[1]).lerp(new THREE.Color(sky[0]),.5);
     // асфальт в отражении: тёмный, с оттенком света от земли
     skyReflection.uEnvGround.value.set(L.ground).multiplyScalar(night?0.18:0.34);
     skyReflection.uEnvStrength.value=L.gloss;

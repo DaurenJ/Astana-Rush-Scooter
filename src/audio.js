@@ -478,6 +478,8 @@ export const audio = {
     noise(t, 0.1, { vol: 0.15, freq: 800 });
   },
   // Удары глухие и низкие: без резкого высокого шума, который слышался как хлыст.
+  // колёса по луже
+  splash(k) { if (!ctx) return; const t = ctx.currentTime; noise(t, .26, { vol: .085 * k, freq: 2600, q: .5, to: 700 }); noise(t + .03, .34, { vol: .04 * k, freq: 5200, q: .6, type: 'highpass' }); },
   impact(kind,force,fatal) {
     if (!ctx) return;
     const t=ctx.currentTime, level=force*(fatal?1:.72);
