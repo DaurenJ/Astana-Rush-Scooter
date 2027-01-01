@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { setBend, bendAt, cutLong } from './bend.js';   // раньше всех материалов
 import { createStreets } from './streets.js';
+import { createCrashRig } from './crashRig.js';
 import { createPuddles } from './puddles.js';
 import { CFG, avenue, laneX, bayOffset, hardStage, latePressure, ONCOMING, guardRecoveryTime, mistakePenalty, coinTimeAt } from './config.js';
 import { createInput } from './input.js';
@@ -337,6 +338,7 @@ let turnYaw = 0, jamWarned = -1;
 const UP = new THREE.Vector3(0, 1, 0);
 // лужи: в дождь на всей дороге, иногда и в сухую погоду после дождя; ?pud=0…1 — для проверки
 let dampness = 0, splashT = 0;
+const crashRig = createCrashRig(scene);
 const puddles = createPuddles(scene, world.asphalt);
 const weather = createWeather(scene);
 const lightParams = new URLSearchParams(location.search);
@@ -1433,7 +1435,7 @@ function continueRun(){
   input.clear();
   state='run';
   updateEarn();updateMenuWallet();
-  audio.revive();runFx.burst(st,'kumys');health=70;gasK=.6;
+  audio.revive();runFx.burst(st,'kumys');crashRig.repair();player.vehicle?.userData.rig?.reset();health=70;gasK=.6;
   warn(lang==='en'?'💪 Second chance! Go!':'💪 Алға! Вперёд!');
 }
 function restart() {
@@ -1470,7 +1472,7 @@ function resetRun() {
   streets.reset(); world.refresh(0);
   input.clear();
   state = 'run'; deadT = 0; runT = 0; speed = CFG.speedStart;
-  gasK = ride().road ? .55 : .9; nearSeen=nearRow=paidHundred=0; drive.reset(); health = 100; camYaw = 0;  skid?.reset();
+  gasK = ride().road ? .55 : .9; nearSeen=nearRow=paidHundred=0; drive.reset(); health = 100; camYaw = 0;  skid?.reset(); crashRig.repair(); player.vehicle?.userData.rig?.reset();
   timeLeft = CFG.timeStart; endReason = 'crash';
   audio.click(); audio.music('run');
   Object.assign(dv, { left: false, switched: false, k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, earned: 0, taught: false });
@@ -1847,7 +1849,9 @@ function collisionFeedback(response,fatal=false){
 // Возвращает удар, если транспорт разбит окончательно
 function crash(hit,side){
   const R=ride(), st=player.st, light=hit.p.act && hit.p.y1<1.5 && hit.p.y0<=0, hole=hit.type==='hole'||hit.type==='hatch'||hit.type==='trench';
-  const closing=Math.max(0,speed-(hit.vs??-(hit.k?hit.k*speed:hit.v||0))), hard=.45+.55*Math.min(1,closing/26), dir=Math.sign(hit.x-st.x)||1;
+  const closing=Math.max(0,speed-(hit.vs??-(hit.k?hit.k*speed:hit.v||0)));
+  if(R.road && !hole)crashRig.strike(player.vehicle,hit,side,side?Math.min(.5,.1+closing*.02):Math.min(1,closing/24)*(light?.35:1),st.x,st.distance,speed,perf.level);
+  const hard=.45+.55*Math.min(1,closing/26), dir=Math.sign(hit.x-st.x)||1;
   // в пробке: задел бок или ткнулся в бампер на малой скорости — царапина, а не авария
   if(hit.crowd && hit.k<0 && (side || closing<5.5)){
     nearRow=0;health-=side?2.5:1.5+closing;
@@ -1861,7 +1865,7 @@ function crash(hit,side){
   nearRow=0;
   const harm=side?R.harm*.22 : hole?R.harm*.4 : light?(R.road?4:R.harm*.55) : R.harm*hard;
   health-=harm;
-  if(health<=0){health=0;return hit;}
+  if(health<=0){health=0;if(R.road && hit.p.len<7)track.fling(hit,dir*2.4,speed*.6,false);return hit;}
   if(side){
     ghostT=.35;gasK*=.86;player.shove(hit,3.4);track.fling(hit,dir*1.8,Math.max(0,speed*.5),false);
     collisionFeedback({kind:'side',force:.75,shake:.3,buzz:26});
@@ -1991,7 +1995,7 @@ function step(real) {
         const b = player.hitbox();
         if (track.hit(b.x, b.y, b.h, player.st.distance)) ghostT = .2; else reviveGhost = false;
       }
-      player.object.visible = ghostT <= 0 || Math.floor(ghostT * 12) % 2 === 0;   // мигает, пока неуязвим
+      player.object.visible = ghostT <= 0 || ride().road && !reviveGhost || Math.floor(ghostT * 12) % 2 === 0;   // мигает, пока неуязвим
     }
     if (guard < 1) { guard = Math.min(1, guard + dt / guardRecoveryTime(GUARD_TIME,player.st.distance)); updateGuard(); }
     if (tut.active) { if (tut.update(dt, player.st)) audio.coin(10); }
@@ -2128,7 +2132,7 @@ function step(real) {
     // Удар не конец: транспорт мнётся, теряет ход, а сбитое отлетает. Конец — когда целость кончилась.
     if(lastHit){
       const side=lastHit.s<player.st.distance+ride().front-.5 && lastHit.p.block && Math.abs(lastHit.x-hb.x)>lastHit.p.w/2;
-      runFx.burst(player.st,'hit',weather.winter,side?Math.sign(lastHit.x-hb.x):0);
+      if(!ride().road)runFx.burst(player.st,'hit',weather.winter,side?Math.sign(lastHit.x-hb.x):0);
       if(!(player.st.scooter>0))lastHit=crash(lastHit,side);
     }
     if (lastHit && player.st.scooter > 0) {
@@ -2252,6 +2256,7 @@ function step(real) {
   vehicleFx(dt,track.obstacles,world.traffic,weather.night,perf.level);
   lighting.contacts(player.st, track.obstacles, curb, perf.level);
   gasView+=((state==='run'?THREE.MathUtils.clamp(ride().road?(gasK-.75)/.75:(gasK-1)/.1*.4,0,1):0)-gasView)*(1-Math.exp(-dt*4));
+  crashRig.update(dt,player.st.distance,player.st,state==='menu'?100:health,weather.night,perf.level,ride().road && !railUntil);
   skid||=createSkid(scene);skid.update(dt,player.st,speed);
   if(state==='run'){
     const ps=player.st, lane=ps.lane, kerb=l=>l===WALK||l===avenue.leftWalk;

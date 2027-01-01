@@ -218,6 +218,11 @@ export function createPlayer(scene) {
       rig.base=wheels.map(w=>w.position.y);
     }
     car.userData.rig=rig;
+    // всё, что мнётся при аварии (crashRig.js): меш и его место в осях машины
+    flip.updateWorldMatrix(true,true);
+    const inv=new THREE.Matrix4().copy(flip.matrixWorld).invert(), parts=[];
+    for(const g of [body0,kit?.group])g?.traverse(o=>{if(o.isMesh && o.geometry.attributes.position)parts.push({mesh:o,m:inv.clone().multiply(o.matrixWorld)});});
+    if(rig)car.userData.parts=parts;
     car.userData.roll=(meters,dt=0)=>{
       if(inner.userData.vehicle)rollCar(inner,meters);
       if(rig){
@@ -360,6 +365,12 @@ export function createPlayer(scene) {
     if(hero)hero.model.visible=!inCar();          // сама модель, а не держатель: его включают в нескольких местах, и голова торчала из крыши
     if (st.dead) { if(!inCar())straighten(); motion.steer=0; m.root.rotation.z=0; // падаем на землю, если врезались в воздухе
       if (st.y > st.ground) { st.vy -= g * dt; st.y = Math.max(st.ground, st.y + st.vy * dt); }
+      // разбитую машину разворачивает и несёт вбок, пока не встанет
+      if(inCar() && motion.wreck){
+        const w=motion.wreck,f=Math.exp(-dt*2.3);rideFrame.rotation.y+=w.spin*dt;
+        st.x=THREE.MathUtils.clamp(st.x+w.vx*dt,...limits(st.distance));w.spin*=f;w.vx*=f;motion.push=0;
+        ride.userData.roll(speed*dt,dt);
+      }
       m.root.position.set(st.x, st.y, 0);
       if (!hero) m.body.rotation.x = Math.min(1.4, m.body.rotation.x + dt * 5);
       return;
@@ -1216,6 +1227,7 @@ export function createPlayer(scene) {
   function die(hit,speed) {
     const response=react(hit,speed);
     st.dead = true;
+    if(inCar() && ride){const away=Math.sign(st.x-hit.x)||1;motion.wreck={spin:-away*Math.min(2.6,.7+speed*.07),vx:away*Math.min(4.5,1+speed*.1)};ride.userData.rig?.kick(.5,1.1,-away*.9);}
     st.vy=Math.min(0,st.vy);
     st.stumbleT=0;
     st.slideT = 0; st.slideAfterLand = false;

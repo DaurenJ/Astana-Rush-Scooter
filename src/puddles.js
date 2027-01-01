@@ -104,7 +104,7 @@ export function puddled(material) {
 
 // ---- цвет машины для отражения: самый частый цвет кузова
 const known = new WeakMap(), tone = new THREE.Color();
-function colourOf(obj) {
+export function colourOf(obj) {
   const had = known.get(obj); if (had) return had;
   let best = null, size = 0; obj.traverse((o) => { const c = o.isMesh && o.geometry.attributes.position?.count || 0; if (c > size && o.geometry.attributes.color) { size = c; best = o; } });
   const out = new THREE.Color(.5, .5, .5);

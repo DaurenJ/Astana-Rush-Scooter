@@ -10,6 +10,7 @@ import { SIDE } from './streets.js';
 import { bake, disposeGeometries } from './bake.js';
 import { makeFleetCar, nextCar } from './fleet.js';
 import { roll, bounce } from './vehicleFx.js';
+import { mend } from './crashRig.js';
 import { PROPS, MAKERS, makeCar, hasTrucks, makeCoinMesh, makeRidePickup, makeBaursakPickup, makeCashbackPickup, makeWorkZone } from './props.js';
 import { NAURYZ, makeKozhePickup, makeKazanPickup } from './festive.js';
 import { makeEnergyPickup, makeKumysPickup } from './energy.js';
@@ -159,7 +160,7 @@ export function createTrack(scene) {
     scene.add(o);
     return o;
   };
-  const give = (type, o) => { for (const c of [...o.children]) if (c.isSprite && c.material === glowMat) c.removeFromParent(); scene.remove(o); if (type !== 'workzone') (pools[o.userData.poolKey || type] ||= []).push(o); else disposeGeometries(o); };   // зона ремонта — одноразовая
+  const give = (type, o) => { mend(o); for (const c of [...o.children]) if (c.isSprite && c.material === glowMat) c.removeFromParent(); scene.remove(o); if (type !== 'workzone') (pools[o.userData.poolKey || type] ||= []).push(o); else disposeGeometries(o); };   // зона ремонта — одноразовая
 
   const coinPool = [];
   const COIN_MAX = 400;

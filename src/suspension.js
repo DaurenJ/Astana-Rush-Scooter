@@ -20,10 +20,12 @@ export const TUNE = { dive: .0062, squat: .0105, lean: .0031, maxDive: .062, max
 export function createSuspension(wheels, soft = 1) {
   const heave = spring(1.75 / soft, .34), pitch = spring(1.9 / soft, .36), roll = spring(1.85 / soft, .34), hub = wheels.map(() => 0), was = wheels.map(() => 0);
   const front = Math.max(...wheels.map((w) => w[1])), rear = Math.min(...wheels.map((w) => w[1])), base = Math.max(1, front - rear), track = Math.max(.8, 2 * Math.max(...wheels.map((w) => Math.abs(w[0]))));
-  let speedWas = null, ax = 0, fresh = true;
+  let sagR = 0, sagP = 0, speedWas = null, ax = 0, fresh = true;
   const out = { y: 0, pitch: 0, roll: 0, hub: wheels.map(() => 0) };
   return {
-    out, kick(up, nose, side) { heave.d += up; pitch.d += nose; roll.d += side; }, reset() { fresh = true; },
+    out, kick(up, nose, side) { heave.d += up; pitch.d += nose; roll.d += side; }, reset() { fresh = true; sagR = sagP = 0; },
+    // после аварии машина сидит криво
+    hurt(side, nose) { sagR = clamp(sagR + side, -.035, .035); sagP = clamp(sagP + nose, 0, .03); },
     // x, d — место на дороге; y — высота, на которой игра рисует машину; push — боковое ускорение, вправо плюс
     update(dt, x, d, y, speed, push) {
       if (!(dt > 0)) return out; dt = Math.min(dt, .05);
@@ -38,8 +40,8 @@ export function createSuspension(wheels, soft = 1) {
         const q = hub.length, load = ax < 0 ? Math.min(TUNE.maxDive, -ax * TUNE.dive) : -Math.min(TUNE.maxSquat, ax * TUNE.squat);
         // скорость колеса через амортизатор ограничена: об бордюр кузов толкает, но не подбрасывает
         heave.step(sum / q, clamp(vsum / q, -.5, .5), h);
-        pitch.step(nose / q * 2 / base + load * soft, clamp(vnose / q * 2 / base, -.45, .45), h);                     // плюс — нос вниз
-        roll.step(side / q * 2 / track - clamp(push * TUNE.lean, -TUNE.maxLean, TUNE.maxLean) * soft, clamp(vside / q * 2 / track, -.5, .5), h);   // плюс — левый борт вверх
+        pitch.step(nose / q * 2 / base + sagP + load * soft, clamp(vnose / q * 2 / base, -.45, .45), h);                     // плюс — нос вниз
+        roll.step(side / q * 2 / track + sagR - clamp(push * TUNE.lean, -TUNE.maxLean, TUNE.maxLean) * soft, clamp(vside / q * 2 / track, -.5, .5), h);   // плюс — левый борт вверх
       }
       out.y = heave.v - y; out.pitch = clamp(pitch.v, -.11, .11); out.roll = clamp(roll.v, -.17, .17);
       // колесо: по дороге, но не дальше хода подвески от кузова
