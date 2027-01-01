@@ -105,6 +105,9 @@ export const skyReflection = {
   uSunDir: { value: new THREE.Vector3(-0.5, 0.7, 0.4).normalize() },
   uSunColor: { value: new THREE.Color(0xfff0d4) },
   uSunGlint: { value: 1 },
+  // лак машин: сколько проехали (дома и фонари бегут по кузову) и горят ли фонари
+  uEnvShift: { value: 0 },
+  uLamps: { value: 0 },
 };
 
 // Periodic value noise keeps the panorama seamless without consuming gameplay RNG.
@@ -412,6 +415,7 @@ export function createLighting(scene,sun,hemi,renderer,range) {
     skyReflection.uSunDir.value.copy(direction).normalize();
     skyReflection.uSunColor.value.set(L.sun);
     // блик солнца в окнах: ярче всего на закате, в пасмурную погоду и ночью нет
+    skyReflection.uLamps.value=night?1:0;
     skyReflection.uSunGlint.value=wet||night?0:warm?3.2:winter?1.1:1.6;
     return horizonColor;
   }
@@ -419,5 +423,5 @@ export function createLighting(scene,sun,hemi,renderer,range) {
     sun.target.position.set(x,0,-3);
     sun.position.copy(sun.target.position).add(direction);
   }
-  return {set,follow,contacts,scroll:backdrop.scroll,backdrop};
+  return {set,follow,contacts,scroll(d){skyReflection.uEnvShift.value=d%2640;backdrop.scroll(d);},backdrop};
 }

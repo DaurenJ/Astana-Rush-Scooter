@@ -53,7 +53,7 @@ const paint = new THREE.MeshStandardMaterial({
 function glossShader(shader) {
   Object.assign(shader.uniforms, skyReflection);
   shader.vertexShader='varying vec3 vCar;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvCar=position;');
-  shader.fragmentShader = 'varying vec3 vCar; uniform vec3 uEnvTop, uEnvHorizon, uEnvGround; uniform float uEnvStrength;\n' +
+  shader.fragmentShader = 'varying vec3 vCar; uniform vec3 uEnvTop, uEnvHorizon, uEnvGround, uSunDir, uSunColor; uniform float uEnvStrength, uSunGlint, uEnvShift, uLamps;\n' +
     shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       // стёкла — тёмные и гладкие, лак — полуглянец: в них отражается фото неба
       { vec3 c0 = diffuseColor.rgb; float mx = max(c0.r, max(c0.g, c0.b));
@@ -78,11 +78,40 @@ function glossShader(shader) {
           float az = ref.x / (.25 + abs(ref.z)) * 5.0, hc = fract(sin(floor(az) * 12.98) * 43758.5);
           env *= 1.0 - .55 * (1.0 - smoothstep(-.02, .02, ref.y - (.08 + .26 * hc) * smoothstep(.12, .5, abs(ref.x))));
         }
+        #ifdef USE_COLOR_ALPHA
+        k *= 1.0 - .8 * step(.5, vColor.a);
+        #endif
         outgoingLight = outgoingLight * (1.0 - 0.3 * k) + env * k;
       }
-      #include <opaque_fragment>`);
+      #include <opaque_fragment>
+      // Прозрачный лак поверх краски (краска помечена альфой цвета): острое отражение улицы и блик солнца.
+      // Стоит после opaque_fragment, чтобы ложиться и на такси со своей раскраской.
+      #ifdef USE_COLOR_ALPHA
+      if (vColor.a > .5) {
+        vec3 cv = normalize(vViewPosition), cr = inverseTransformDirection(reflect(-cv, normal), viewMatrix);
+        float cf = 1.0 - clamp(dot(normal, cv), 0.0, 1.0); cf = cf * cf * cf * cf; float F = .07 + .78 * cf;
+        vec3 ce = mix(uEnvHorizon, uEnvTop, smoothstep(.02, .6, cr.y));
+        ce = mix(vec3(dot(ce, vec3(.3, .6, .1))), ce, .3);      // отражение почти нейтральное: синева неба портит красный и чёрный
+        vec2 cc = cr.xz * 1.5 / (.3 + abs(cr.y)); cc.y += uEnvShift * .035;
+        float cl2 = .5 + .25 * sin(cc.x * 1.9 + 1.2 * sin(cc.y * 1.3)) + .25 * sin(cc.y * 2.6 + cc.x * .9);
+        float sheen = smoothstep(.56, .66, cl2) * smoothstep(.1, .24, cr.y);      // светлые облака с чётким краем плывут по лаку
+        // дома по сторонам улицы: бегут назад вместе с дорогой
+        float cz = (cr.z / max(abs(cr.x), .12) * 16.0 - uEnvShift) / 11.0, ch = fract(sin(floor(cz) * 12.98 + sign(cr.x) * 3.7) * 43758.5);
+        float cb = (1.0 - smoothstep(-.015, .015, cr.y - (.14 + .5 * ch) * smoothstep(.12, .5, abs(cr.x)))) * smoothstep(0., .08, fract(cz)) ;
+        ce = mix(ce, uEnvGround * 1.5 + uEnvHorizon * (.1 + .12 * ch), cb * .8);
+        ce = mix(uEnvGround, ce, smoothstep(-.012, .012, cr.y));
+        // ночью по крыше и капоту проплывают фонари
+        float lz = fract((cr.z / max(cr.y, .1) * 7.0 - uEnvShift) / 24.0) - .5, lx = abs(cr.x / max(cr.y, .1) * 7.0) - 6.0;
+        vec3 lamp = vec3(1.0, .74, .42) * uLamps * smoothstep(.15, .3, cr.y) * exp(-lz * lz * 900.0 - lx * lx * .9) * 1.1;
+        float cs = max(dot(cr, uSunDir), 0.0);
+        vec3 sunny = uSunColor * uSunGlint * (pow(cs, 1100.0) * 7.0 + pow(cs, 180.0) * .55 + pow(cs, 26.0) * .09);
+        // под лаком цвет гуще: серую дымку убираем, насыщенность чуть вверх
+        vec3 pc = gl_FragColor.rgb; float pl = dot(pc, vec3(.2126, .7152, .0722)); pc = max(vec3(0.), mix(vec3(pl), pc, 1.25)) * .86;
+        gl_FragColor.rgb = pc * (1.0 - F) + ce * F * uEnvStrength * 1.5 + vec3(1.0, .985, .95) * sheen * (.17 + 1.1 * cf) * uEnvStrength * (1.0 - uLamps) * 1.5 + lamp + sunny;
+      }
+      #endif`);
 }
-const glossKey = () => 'skyGloss9';
+const glossKey = () => 'skyGloss10';
 // Тот же блеск для кузовов из props.js (автобусы, грузовики, спецтехника).
 export function skyGloss(material) {
   if (!material?.isMeshStandardMaterial || material.transparent) return material;
@@ -125,7 +154,7 @@ export async function loadFleet(loader,base=location.href) {
           for(const mesh of scene.children) {
             if(!mesh.isMesh || !mesh.geometry.attributes.color) continue;
             if(!mesh.geometry.attributes.normal) mesh.geometry.computeVertexNormals();
-            distant.set(mesh.name,mesh.geometry);
+            markPaint(mesh.geometry);distant.set(mesh.name,mesh.geometry);
           }
           return;
         }
@@ -138,7 +167,7 @@ export async function loadFleet(loader,base=location.href) {
           o.castShadow=o===body;
           o.geometry.userData.shared=true;
         }
-        body.geometry.computeBoundingBox();
+        markPaint(body.geometry);body.geometry.computeBoundingBox();
         const bounds=body.geometry.boundingBox;
         const scale=sizes[key][0]/(bounds.max.z-bounds.min.z);
         models.set(key,{scene,bodyName:body.name,scale,offset:-(bounds.max.z+bounds.min.z)/2});
@@ -162,7 +191,7 @@ async function loadKit(base,signal) {
     const g=asset.scene.getObjectByName(asset.bodyName).geometry, A=g.attributes, V=A.position.count;
     if(!(A.position.array instanceof Float32Array) || !(A.normal?.array instanceof Float32Array) || !(A.color.array instanceof Uint8Array)) continue;
     const P=new Int16Array(buf,at+h.p,h.v*3), N=new Int8Array(buf,at+h.n,h.v*3), C=new Uint8Array(buf,at+h.c,h.v*3), X=new Uint16Array(buf,at+h.x,h.i), cs=A.color.itemSize;
-    const pos=new Float32Array((V+h.v)*3), nor=new Float32Array((V+h.v)*3), col=new Uint8Array((V+h.v)*cs).fill(255), ix=new (V+h.v>65535?Uint32Array:Uint16Array)(g.index.count+h.i);
+    const pos=new Float32Array((V+h.v)*3), nor=new Float32Array((V+h.v)*3), col=new Uint8Array((V+h.v)*cs), ix=new (V+h.v>65535?Uint32Array:Uint16Array)(g.index.count+h.i);
     pos.set(A.position.array);nor.set(A.normal.array);col.set(A.color.array);ix.set(g.index.array);
     for(let i=0;i<h.v;i++) {
       const q=(V+i)*3;
@@ -177,6 +206,16 @@ async function loadKit(base,signal) {
   }
 }
 
+// Альфа цвета вершины: 255 — краска (на ней лак), 0 — стёкла, пластик, резина, фонари. Краска — самый частый цвет кузова.
+function markPaint(g) {
+  const c=g.attributes.color; if(!c || c.itemSize!==4) return;
+  const a=c.array, n=new Map(), key=i=>a[i]<<16|a[i+1]<<8|a[i+2];
+  // считаем по площади треугольников: мелких деталей много, но места они занимают мало
+  const p=g.attributes.position, x=g.index?.array, cnt=x?x.length:p.count, at=i=>x?x[i]:i, A=new THREE.Vector3(), B=new THREE.Vector3(), C=new THREE.Vector3();
+  for(let i=0;i<cnt;i+=3){A.fromBufferAttribute(p,at(i));B.fromBufferAttribute(p,at(i+1)).sub(A);C.fromBufferAttribute(p,at(i+2)).sub(A);const k=key(at(i)*4);n.set(k,(n.get(k)||0)+B.cross(C).length());}
+  const main=[...n].sort((q,w)=>w[1]-q[1])[0][0];
+  for(let i=0;i<a.length;i+=4)a[i+3]=key(i)===main?255:0;
+}
 // Vary body paint only. All instances share positions, normals, indices and wheels.
 function recolor(geo,key,tint) {
   if(!tint) return geo;

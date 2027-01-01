@@ -28,7 +28,8 @@ function smooth(g, angle) {
   for (let i = 0; i < n; i++) { const [, u] = F[i / 3 | 0]; a.set(0, 0, 0); for (const f of at.get(key(i))) if (F[f][1].dot(u) > lim) a.add(F[f][0]); a.normalize().toArray(out, i * 3); }
   g.setAttribute('normal', new THREE.BufferAttribute(out, 3)); return g;
 }
-const tint = (g, hex) => { g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k); const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+let lacquer = -1;                                      // цвет краски текущей машины: на неё ложится лак (fleet.js)
+const tint = (g, hex) => { g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k); const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 4); for (let i = 0; i < n; i++) { c.toArray(a, i * 4); a[i * 4 + 3] = hex === lacquer ? 1 : 0; } g.setAttribute('color', new THREE.BufferAttribute(a, 4)); return g; };
 // контур со скруглёнными углами: точка [z, y, радиус]
 function outline(S, pts, close = true) {
   const at = (i) => pts[(i + pts.length) % pts.length];
@@ -43,7 +44,7 @@ const rounded = (w, h, r, x = 0, y = 0) => outline(new THREE.Shape(), [[x - w / 
 
 const cache = {};
 function build(kind) {
-  const C = SPEC[kind], W = C.w / 2, parts = [];
+  const C = SPEC[kind], W = C.w / 2, parts = []; lacquer = C.paint;
   const put = (g, hex) => parts.push(tint(g, hex)), box = (w, h, d, x, y, z, hex, rx = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); g.translate(x, y, z); put(g, hex); };
   const swell = (shape, width, bevel) => { const g = new THREE.ExtrudeGeometry(shape, { depth: width - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 5, curveSegments: 10 }); g.translate(0, 0, -width / 2 + bevel); g.rotateY(-Math.PI / 2); return g; };
   // низ кузова: контур по часовой сверху, снизу — арки

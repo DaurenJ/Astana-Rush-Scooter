@@ -4,7 +4,7 @@ export function taxiLook(body){
   if(!finish){
     finish=body.material.clone();
     const gloss=body.material.onBeforeCompile;
-    finish.customProgramCacheKey=()=> 'taxiAmber2';
+    finish.customProgramCacheKey=()=> 'taxiAmber3';
     finish.onBeforeCompile=function(shader,r){
       gloss.call(this,shader,r);
       shader.vertexShader='varying vec3 cabP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncabP=position;');
