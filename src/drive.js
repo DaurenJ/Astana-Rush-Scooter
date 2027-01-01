@@ -176,15 +176,12 @@ export function createDrive(root) {
 }
 
 // Следы шин и дым в заносе
-export function createSkid(scene) {
+export function createSkid(scene, emit) {
   const N = 140, mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x08090a, transparent: true, opacity: .42, depthWrite: false }), N);
   mesh.frustumCulled = false; mesh.count = 0; mesh.renderOrder = 1; scene.add(mesh);
-  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 2, 32, 32, 31);
-  r.addColorStop(0, 'rgba(235,238,242,.75)'); r.addColorStop(1, 'rgba(235,238,242,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64);
-  const map = new THREE.CanvasTexture(c), puffs = Array.from({ length: 16 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; scene.add(s); return { s, t: 9, d: 0 }; });
-  const marks = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), size = new THREE.Vector3(); let last = 0, next = 0, k = 0;
+  const marks = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), size = new THREE.Vector3(); let last = 0, next = 0;
   return {
-    reset() { marks.length = 0; mesh.count = 0; for (const p of puffs) { p.t = 9; p.s.visible = false; } },
+    reset() { marks.length = 0; mesh.count = 0; },
     update(dt, st, speed) {
       const R = ride(), d = st.distance, back = R.back * .72, wide = R.road ? .74 : 0, hot = (st.slip || 0) > .32 && !st.air && st.ground < .3 && speed > 5;
       if (hot && d - last > .42) {
@@ -193,11 +190,10 @@ export function createSkid(scene) {
         for (const e of wide ? [-1, 1] : [0]) { marks.push([d - Math.cos(st.psi) * back, st.x - Math.sin(st.psi) * back + e * wide, y, -Math.atan2(st.vx, speed), R.road ? .19 : .07, run]); if (marks.length > N) marks.shift(); }
       }
       next -= dt;
-      if (hot && next <= 0) { next = .05; const p = puffs[k++ % puffs.length]; p.t = 0; p.d = d - back; p.s.position.set(st.x - Math.sin(st.psi) * back + (Math.random() - .5) * wide * 2, .25, 0); p.s.visible = true; }
+if (hot && next <= 0) { next = R.road ? .035 : .07; for (const e of R.road ? [-1, 1] : [0]) emit('tyre', st.x - Math.sin(st.psi) * back + e * wide, .16, Math.cos(st.psi) * back, (R.road ? .55 : .3) + .45 * Math.min(1, (st.slip || 0)), st.vx * .25); }
       while (marks.length && d - marks[0][0] > 14) marks.shift();
       mesh.count = marks.length; mesh.visible = marks.length > 0;
       if (marks.length) { marks.forEach(([s, x, y, a, w, n], i) => mesh.setMatrixAt(i, m.compose(pos.set(x, y, d - s), q.setFromAxisAngle(up, a), size.set(w, 1, n)))); mesh.instanceMatrix.needsUpdate = true; }
-      for (const p of puffs) { if (p.t > .7) { p.s.visible = false; continue; } p.t += dt; const u = p.t / .7; p.s.position.z = d - p.d; p.s.position.y = .25 + u * .7; p.s.scale.setScalar((R.road ? .7 : .35) + u * 1.5); p.s.material.opacity = .42 * (1 - u); }
     },
   };
 }

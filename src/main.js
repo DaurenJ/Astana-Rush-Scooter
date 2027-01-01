@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { setBend, bendAt, cutLong } from './bend.js';   // раньше всех материалов
 import { createStreets } from './streets.js';
+import { createParticles } from './particles.js';
 import { createCrashRig } from './crashRig.js';
 import { createPuddles } from './puddles.js';
 import { CFG, avenue, laneX, bayOffset, hardStage, latePressure, ONCOMING, guardRecoveryTime, mistakePenalty, coinTimeAt } from './config.js';
@@ -338,7 +339,8 @@ let turnYaw = 0, jamWarned = -1;
 const UP = new THREE.Vector3(0, 1, 0);
 // лужи: в дождь на всей дороге, иногда и в сухую погоду после дождя; ?pud=0…1 — для проверки
 let dampness = 0, splashT = 0;
-const crashRig = createCrashRig(scene);
+const particles = createParticles(scene, renderer);
+const crashRig = createCrashRig(scene, particles.emit);
 const puddles = createPuddles(scene, world.asphalt);
 const weather = createWeather(scene);
 const lightParams = new URLSearchParams(location.search);
@@ -347,7 +349,7 @@ const periods = ['dawn', 'day', 'sunset', 'night'];
 let period = periods.includes(fixedLight) ? fixedLight : 'day';
 weather.onChange((on, night, rain) => {
   const fogC = lighting.set(on, night, period);
-  world.setRain?.(rain); streets.setRain(rain); puddles.set(on ? 0 : rain ? 1 : dampness, rain, night);
+  world.setRain?.(rain); streets.setRain(rain); puddles.set(on ? 0 : rain ? 1 : dampness, rain, night); particles.set({ rain, night, period, season: weather.season, winter: on });
   world.setWinter(on);
   setTreesWinter(on, weather.season);
   player.setSeason(weather.season);
@@ -1472,7 +1474,7 @@ function resetRun() {
   streets.reset(); world.refresh(0);
   input.clear();
   state = 'run'; deadT = 0; runT = 0; speed = CFG.speedStart;
-  gasK = ride().road ? .55 : .9; nearSeen=nearRow=paidHundred=0; drive.reset(); health = 100; camYaw = 0;  skid?.reset(); crashRig.repair(); player.vehicle?.userData.rig?.reset();
+  gasK = ride().road ? .55 : .9; nearSeen=nearRow=paidHundred=0; drive.reset(); health = 100; camYaw = 0;  skid?.reset(); particles.clear(); crashRig.repair(); player.vehicle?.userData.rig?.reset();
   timeLeft = CFG.timeStart; endReason = 'crash';
   audio.click(); audio.music('run');
   Object.assign(dv, { left: false, switched: false, k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, earned: 0, taught: false });
@@ -2256,8 +2258,9 @@ function step(real) {
   vehicleFx(dt,track.obstacles,world.traffic,weather.night,perf.level);
   lighting.contacts(player.st, track.obstacles, curb, perf.level);
   gasView+=((state==='run'?THREE.MathUtils.clamp(ride().road?(gasK-.75)/.75:(gasK-1)/.1*.4,0,1):0)-gasView)*(1-Math.exp(-dt*4));
+  particles.update(dt,player.st.distance,player.st,speed,track.obstacles,perf.level,state==='run' && !railUntil);
   crashRig.update(dt,player.st.distance,player.st,state==='menu'?100:health,weather.night,perf.level,ride().road && !railUntil);
-  skid||=createSkid(scene);skid.update(dt,player.st,speed);
+  skid||=createSkid(scene,particles.emit);skid.update(dt,player.st,speed);
   if(state==='run'){
     const ps=player.st, lane=ps.lane, kerb=l=>l===WALK||l===avenue.leftWalk;
     if(feltLane!==null && feltLane!==lane && !ps.air && !railUntil){const step=kerb(lane)!==kerb(feltLane);feel(step?'curb':'line');if(step && ride().road){landingDip=.09;audio.impact('side',.22,false);}}

@@ -47,16 +47,14 @@ function partsOf(obj) {
 }
 export function mend(obj) { if (obj.userData.wreck) { restore(obj.userData.wreck); obj.userData.wreck = null; } }
 
-export function createCrashRig(scene) {
+export function createCrashRig(scene, emit) {
   // ---- осколки: один вызов на все
   const MAX = 130, shards = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: .45, metalness: .1 }), MAX), bits = Array.from({ length: MAX }, () => ({ t: 9, life: 0 })); let next = 0, any = false;
   shards.count = 0; shards.visible = false; shards.frustumCulled = false; shards.castShadow = true; shards.name = 'Crash shards'; shards.userData.cut = true; shards.instanceMatrix.setUsage(THREE.DynamicDrawUsage); shards.setColorAt(0, new THREE.Color()); scene.add(shards);
   // искры: яркие чёрточки
   const SP = 46, sparks = new THREE.InstancedMesh(new THREE.BoxGeometry(.018, .018, .2), new THREE.MeshBasicMaterial({ color: 0xffc46a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), SP), fire = Array.from({ length: SP }, () => ({ t: 9, life: 0 })); let spark = 0;
   sparks.count = 0; sparks.visible = false; sparks.frustumCulled = false; sparks.userData.cut = true; scene.add(sparks);
-  // дым
-  const cv = document.createElement('canvas'); cv.width = cv.height = 64; { const g = cv.getContext('2d'), r = g.createRadialGradient(32, 32, 1, 32, 32, 31); r.addColorStop(0, 'rgba(255,255,255,.85)'); r.addColorStop(.5, 'rgba(255,255,255,.32)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }
-  const map = new THREE.CanvasTexture(cv), puffs = Array.from({ length: 18 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; scene.add(s); return { s, t: 9, life: 1 }; }); let puff = 0, wait = 0;
+  let wait = 0;
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new THREE.Vector3(), size = new THREE.Vector3(), fwd = new THREE.Vector3(0, 0, 1), dir = new THREE.Vector3(), tint = new THREE.Color();
   const GLASS = new THREE.Color(0xa9c4cf), DARK = new THREE.Color(0x15171a);
   let last = 0, mine = null;
@@ -85,14 +83,13 @@ export function createCrashRig(scene) {
       scatter(wx, y, wz, Math.round((side ? 10 : 16 + 26 * power) * few), side ? [body, DARK, other] : [body, GLASS, DARK, other, GLASS], .6 + .6 * power, side ? -to : 0);
       if (!soft || side) flash(wx, y - .1, wz, Math.round((side ? 12 : 10 + 14 * power) * few), side ? -to : 0, speed);
     },
-    repair() { restore(mine); mine = null; for (const p of [...bits, ...fire, ...puffs]) p.t = 9; for (const p of puffs) p.s.visible = false; shards.visible = sparks.visible = any = false; },
+    repair() { restore(mine); mine = null; for (const p of [...bits, ...fire]) p.t = 9; shards.visible = sparks.visible = any = false; },
     update(dt, d, st, health, night, quality, road) {
       const dz = d - last; last = d;
       // пар и дым из-под капота: чем хуже машина, тем гуще и темнее
       if (road && health < 50) {
-        wait -= dt; if (wait <= 0) { const k = 1 - health / 50; wait = (quality >= 2 ? .2 : .11) - .05 * k; const p = puffs[puff++ % puffs.length], R = ride(); p.t = 0; p.life = .8 + .7 * k; p.k = .48 + .34 * k; p.s.material.color.setHex(health < 24 ? night ? 0x3c3e44 : 0x77797d : night ? 0x6a6d74 : 0xe2e5e8); p.s.position.set(st.x + rnd(-.3, .3), st.y + .85, -R.front * .72); p.big = .6 + .55 * k; p.s.visible = true; }
+        wait -= dt; if (wait <= 0) { const k = 1 - health / 50; wait = (quality >= 2 ? .2 : .1) - .05 * k; emit(health < 24 ? 'smoke' : 'steam', st.x + rnd(-.3, .3), st.y + .85, -ride().front * .72, .6 + .4 * k); }
       }
-      for (const p of puffs) { if (p.t > 2) continue; p.t += dt / p.life; if (p.t >= 1) { p.s.visible = false; p.t = 9; continue; } p.s.position.y += (1.5 - p.t) * dt * 1.5; p.s.position.z += dz * .3 + dt * .4; p.s.scale.setScalar(p.big * (.5 + 2 * p.t)); p.s.material.opacity = p.k * Math.min(1, p.t * 6) * Math.pow(1 - p.t, .8); }
       if (!any) return; any = false; let k = 0, s = 0; const h = Math.min(dt, .04);
       for (const p of bits) {
         if (p.t >= p.life) continue; p.t += h; if (p.p[2] + dz > 9) { p.t = 9; continue; } any = true; const ground = p.p[0] > CFG.roadHalf ? CFG.curbHeight + .01 : .012;
