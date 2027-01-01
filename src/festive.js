@@ -230,7 +230,7 @@ export function makeNauryzGarland(x0, x1) {
 
 // ---------- салют ----------
 // Каждый залп — один вызов отрисовки; полёт искр считает шейдер, без работы на процессоре.
-const SHELLS = 6, SPARKS = 150;
+const SHELLS = 10, SPARKS = 220;
 const PALETTE = [[0xffd35a, 0xfff2c0], [0x35d6ff, 0xffffff], [0xff4d6d, 0xffd0a8], [0x62f58d, 0xf2ffd8], [0xc07bff, 0xffc6f4], [0xffa23a, 0xff5a3a]];
 function createFireworks(scene) {
   const group = new THREE.Group(); group.visible = false; scene.add(group);
@@ -251,7 +251,7 @@ function createFireworks(scene) {
     geo.setAttribute('aMix', new THREE.BufferAttribute(mixv, 1));
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
-      uniforms: { uAge: { value: 9 }, uSize: { value: 26 }, uA: { value: new THREE.Color() }, uB: { value: new THREE.Color() } },
+      uniforms: { uDay: { value: 0 }, uAge: { value: 9 }, uSize: { value: 26 }, uA: { value: new THREE.Color() }, uB: { value: new THREE.Color() } },
       vertexShader: `attribute float aMix; uniform float uAge,uSize; varying float vK; varying float vM;
         void main(){ vM=aMix; float up=step(uAge,0.0);
           float t=max(uAge,0.0); float e=1.0-exp(-t*2.6);
@@ -260,10 +260,10 @@ function createFireworks(scene) {
           p=mix(p,vec3(0.0,uAge*46.0-aMix*5.0,0.0),up);
           vK=mix(pow(max(0.0,1.0-t/2.5),1.3)*(0.72+0.28*sin(t*22.0+aMix*40.0)),0.5*(1.0-aMix),up);
           vec4 mv=modelViewMatrix*vec4(p,1.0); gl_Position=projectionMatrix*mv;
-          gl_PointSize=clamp((2.0+3.6*vK)*230.0/-mv.z,1.5,11.0)*${Math.min(2, window.devicePixelRatio || 1).toFixed(2)}; }`,
-      fragmentShader: `uniform vec3 uA,uB; varying float vK; varying float vM;
+          gl_PointSize=clamp((4.2+6.4*vK)*230.0/-mv.z,3.0,20.0)*${Math.min(2, window.devicePixelRatio || 1).toFixed(2)}; }`,
+      fragmentShader: `uniform float uDay; uniform vec3 uA,uB; varying float vK; varying float vM;
         void main(){ float d=length(gl_PointCoord-0.5)*2.0; float a=pow(max(0.0,1.0-d),1.7);
-          vec3 c=mix(uA,uB,step(0.62,vM)); gl_FragColor=vec4((c+vec3(0.5)*a)*a*vK*1.6,1.0); }`,
+          vec3 c=mix(uA,uB,step(0.62,vM)); gl_FragColor=uDay>0.5?vec4(c,min(1.0,a*vK*2.6)):vec4((c+vec3(0.5)*a)*a*vK*1.6,1.0); }`,
     });
     const p = new THREE.Points(geo, mat); p.frustumCulled = false; p.visible = false; group.add(p);
     shells.push({ p, mat, age: 9 });
@@ -279,11 +279,13 @@ function createFireworks(scene) {
       if (s) {
         const side = rnd() < 0.5 ? -1 : 1, c = PALETTE[(rnd() * PALETTE.length) | 0];
         s.age = -0.9; s.p.position.set(side * rnd(3, 48), rnd(52, 88), -rnd(170, 235));
-        s.mat.uniforms.uA.value.setHex(c[0]); s.mat.uniforms.uB.value.setHex(c[1]); s.mat.uniforms.uSize.value = rnd(17, 28);
+        // днём огни рисуем плотными, иначе на светлом небе их не видно
+        const day = weatherState.night ? 0 : 1; s.mat.uniforms.uDay.value = day; s.mat.blending = day ? THREE.NormalBlending : THREE.AdditiveBlending;
+        s.mat.uniforms.uA.value.setHex(c[0]); s.mat.uniforms.uB.value.setHex(c[1]); s.mat.uniforms.uSize.value = rnd(22, 38);
       }
       volley++;
       const busy = open || EVE;
-      wait = calm.matches ? 4 : busy ? (volley % 5 ? rnd(0.3, 0.8) : rnd(1.6, 2.6)) : (volley % 4 ? rnd(0.4, 0.9) : rnd(14, 24));
+      wait = calm.matches ? 4 : busy ? rnd(0.2, 0.5) : (volley % 4 ? rnd(0.4, 0.9) : rnd(14, 24));
     }
     let any = false;
     for (const s of shells) {
@@ -306,9 +308,12 @@ export function createFestive(scene) {
   if (NEW_YEAR) kinds.push(makeTree(), ...(CFG.snow ? [makeIceTown()] : []));
   else if (NAURYZ) { const a = new THREE.Group(); const sw = makeSwing(); a.add(makeAul(), sw); a.userData.seat = sw.userData.seat; kinds.push(a); }
   for (const k of kinds) { k.visible = false; scene.add(k); }
-  const fire = NEW_YEAR ? createFireworks(scene) : null;
-  let spots = [], cursor = 0, time = 0;
-  function reset() { spots = []; cursor = 0; fire?.reset(); }
+  const fire = createFireworks(scene);
+  let spots = [], cursor = 0, time = 0, party = 0;
+  // праздник за CFG.saluteAt метров: салют на sec секунд
+  function salute(sec = 20) { party = sec; }
+  addEventListener('astana:salute', () => salute());
+  function reset() { party = 0; spots = []; cursor = 0; fire.reset(); }
   // free(s) — рядом нет реки и достопримечательности справа
   function plan(to, free) {
     if (!active) return;
@@ -325,15 +330,14 @@ export function createFestive(scene) {
     const before = kind === 'tree' ? 34 : OPEN, after = kind === 'tree' ? 14 : HALF;
     return spots.some((p) => to >= p.s - before && from <= p.s + after);
   }
-  function update(d, river) {
+  function update(d) {
+    party = Math.max(0, party - frame.dt); fire.update(frame.dt, party > 0, true);
     if (!active) return;
     time += frame.dt;
     for (const k of kinds) k.visible = false;
-    let near = false;
     for (const p of spots) {
       const ahead = p.s - d;
       if (ahead < -35 || ahead > 190) continue;
-      near = true;
       const o = kinds[p.k]; o.visible = true; o.position.set(X, 0, -ahead);
       if (o.userData.seat) o.userData.seat.rotation.z = Math.sin(time * 1.7) * 0.42;
     }
@@ -344,7 +348,6 @@ export function createFestive(scene) {
       iceDeep.emissiveIntensity = n ? 0.95 - 0.25 * pulse : 0.16;
       iceWarm.emissiveIntensity = n ? 0.8 + 0.3 * pulse : 0.14;
     }
-    fire?.update(frame.dt, n, near || river);
   }
-  return { reset, plan, clear, update, get spots() { return spots; } };
+  return { reset, plan, clear, update, salute, get spots() { return spots; } };
 }

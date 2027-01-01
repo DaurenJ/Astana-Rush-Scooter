@@ -2007,7 +2007,8 @@ function step(real) {
   player.st.storm=weather.blizzard;
   player.update(dt, speed, state==='run' && dv.phase==='idle' ? track.obstacles : null, events.debug.wind);
   // пробежал свой рекорд — қара жорға
-  if(state==='run' && best>=150 && fromD<best && player.st.distance>=best){dance('zhorga',4);audio.dombra();runFx.celebrate?.(player.st);runFx.fireworks(player.st,6);}
+  if(state==='run' && best>=150 && fromD<best && player.st.distance>=best){dance('zhorga',4);audio.dombra();runFx.celebrate?.(player.st);}
+  if(state==='run' && fromD<CFG.saluteAt && player.st.distance>=CFG.saluteAt){dispatchEvent(new Event('astana:salute'));audio.dombra();}
   if (state === 'run' && landmarks.guestBetween(fromD + .001, player.st.distance)) { timeLeft += PLACE_TIME; audio.coin(8); showSmall(t('📍 Известное место! +{0} с', PLACE_TIME)); }
   if(state==='run' && landmarks.gateBetween(fromD+.001,player.st.distance)!==null){
     timeLeft+=GATE_TIME;
