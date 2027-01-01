@@ -10,6 +10,7 @@ import { makeFleetCar, makeCompactCar } from './fleet.js';
 import { kitCar } from './carkit.js';
 import { makeOwnCar, carLights } from './garageCars.js';
 import { roll as rollCar } from './vehicleFx.js';
+import { createSuspension } from './suspension.js';
 import { ride as pick, rideId, limits, RIDES } from './rides.js';
 import { dressCourier, courierPack as makeBag, BAGS, setCourierBrand } from './courier.js';
 import { prepareOutfits, applyOutfit, OUTFITS, makeScarf } from './outfits.js';
@@ -207,7 +208,28 @@ export function createPlayer(scene) {
     flip.add(inner);if(kit)flip.add(kit.group);car.add(flip);
     car.userData.spare=!body;
     const turnWheels=(inner.userData.fleet?.wheels||[]).filter(w=>w.position.z>0);for(const w of turnWheels)w.rotation.order='YXZ';
-    car.userData.roll=(meters,dt=0)=>{if(inner.userData.vehicle)rollCar(inner,meters);if(kit){kit.group.position.y=inner.position.y;kit.group.rotation.x=inner.rotation.x;kit.update(dt,st.night,st.braking,st.wheel||0);}for(const w of turnWheels)w.rotation.y=-(st.wheel||0)*.5;};
+    // кузов отдельно от колёс: всё, что не колесо, уходит в подрессоренную группу (см. suspension.js)
+    const fleet=inner.userData.fleet, wheels=fleet?.wheels||[], body0=new THREE.Group(), oz=fleet?.near.position.z||0, sz=inner.scale.z||1;
+    let rig=null;
+    if(wheels.length===4){
+      for(const o of [...fleet.near.children])if(!wheels.includes(o))body0.add(o);
+      fleet.near.add(body0);
+      rig=createSuspension(wheels.map(w=>[w.position.x,(w.position.z+oz)*sz]),{suv:1.12,jeep:1.16,van:1.08,sport:.84,baby:.94}[model]||1);
+      rig.base=wheels.map(w=>w.position.y);
+    }
+    car.userData.rig=rig;
+    car.userData.roll=(meters,dt=0)=>{
+      if(inner.userData.vehicle)rollCar(inner,meters);
+      if(rig){
+        inner.position.y=inner.rotation.x=0;
+        const r=st.menu?rig.out:rig.update(dt,st.x,st.distance,st.y,dt>0?meters/dt:0,motion.push||0);
+        body0.rotation.set(r.pitch,0,r.roll);body0.position.set(0,r.y-Math.sin(r.pitch)*oz,0);
+        wheels.forEach((w,i)=>{w.position.y=rig.base[i]+r.hub[i];});
+        if(kit){kit.group.position.y=r.y;kit.group.rotation.set(r.pitch,0,r.roll);}
+      }else if(kit){kit.group.position.y=inner.position.y;kit.group.rotation.x=inner.rotation.x;}
+      if(kit)kit.update(dt,st.night,st.braking,st.wheel||0);
+      for(const w of turnWheels)w.rotation.y=-(st.wheel||0)*.5;
+    };
     rideFrame.add(car);
   }
   const inCar=()=>pick().road===true;
@@ -443,7 +465,7 @@ export function createPlayer(scene) {
       motion.push=(motion.push||0)+(push-(motion.push||0))*soft(14);
       const bank=own.bank && free ? THREE.MathUtils.clamp(vx*.036+motion.push*.0045,-own.bank,own.bank) : 0;
       rideFrame.rotation.y=free ? -nose : rideFrame.rotation.y+(-heading-nose-rideFrame.rotation.y)*soft(13);
-      rideFrame.rotation.z+=((own.road ? THREE.MathUtils.clamp(motion.push*.0021,-.075,.075)+(st.kerb||0)*.085 : -curve*.135-bank)-rideFrame.rotation.z)*soft(own.road ? 8 : 12);
+      rideFrame.rotation.z+=((own.road ? ride.userData.rig ? 0 : THREE.MathUtils.clamp(motion.push*.0021,-.075,.075)+(st.kerb||0)*.085 : -curve*.135-bank)-rideFrame.rotation.z)*soft(own.road ? 8 : 12);
       fork.rotation.y+=(-curve*.19-(st.wheel||0)*.34-fork.rotation.y)*soft(16);
     }else straighten();
     // При свайпе приоритет у перестроения, к концу шага следуем изгибу.
@@ -1220,6 +1242,7 @@ export function createPlayer(scene) {
   // удар на ходу: отбрасывает вбок и разворачивает нос, управление остаётся
   function shove(hit,force){
     const away=Math.sign(st.x-hit.x)||1;
+    ride?.userData.rig?.kick(.12*force/3,force>2 ? .35 : .08,-away*force*.16);      // удар встряхивает кузов
     st.vx=away*force;st.psi=THREE.MathUtils.clamp((st.psi||0)*.3+away*force*.03,-.5,.5);
     const edge=limits(st.distance);st.x=THREE.MathUtils.clamp(st.x+away*.08,...edge);st.aim=THREE.MathUtils.clamp(st.x+away*force*.16,...edge);
   }

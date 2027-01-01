@@ -170,6 +170,13 @@ export function equip(obj,half,axles,radius,side,lampX,headY,tailY,beacon=0) {
   obj.userData.vehicle={half,axles,radius,side,lampX,headY,tailY,beacon,scale,
     angle:0,travel:0,moving:false,brake:false};
 }
+// Подвеска машин потока: две простые пружины — нос и борта. gas — ускорение вперёд, turn — вбок (влево машины плюс), м/с²
+export function bounce(obj,gas,turn,dt) {
+  const f=obj.userData.vehicle;if(!f || !(dt>0))return;
+  const a=f.dive??={v:0,d:0}, b=f.sway??={v:0,d:0}, h=Math.min(dt,.033), n=h>.018?2:1;
+  const nose=Math.max(-.014,Math.min(.04,-gas*.0042)), side=Math.max(-.05,Math.min(.05,turn*.006));
+  for(let i=0;i<n;i++)for(const [s,goal] of [[a,nose],[b,side]]){s.d+=(150*(goal-s.v)-8.2*s.d)*h/n;s.v+=s.d*h/n;}
+}
 export function roll(obj,meters,brake=false) {
   const f=obj.userData.vehicle;
   if(!f) return;
@@ -179,7 +186,11 @@ export function roll(obj,meters,brake=false) {
   f.angle=(f.angle+meters/f.radius)%(Math.PI*2);
   const fleet=obj.userData.fleet;
   if(fleet?.near.visible) for(const wheel of fleet.wheels) wheel.rotation.x=f.angle;
+  const dive=f.dive?.v||0, sway=f.sway?.v||0;
   obj.position.y=f.moving?0.009*Math.sin(f.travel*1.6):0;
-  obj.rotation.x=f.moving?0.002*Math.sin(f.travel*0.9)+(brake?0.006:0):0;
+  obj.rotation.x=f.moving?0.002*Math.sin(f.travel*0.9)+(brake && !f.dive?0.006:0):0;
+  // у машин с отдельными колёсами качается только кузов
+  const shell=fleet && (f.shell??=fleet.near.children.find(o=>!fleet.wheels.includes(o))||null);
+  if(shell){if(f.dive)shell.rotation.set(dive,0,sway);}else if(f.dive){obj.rotation.x+=dive*.5;if(!obj.userData.stopped)obj.rotation.z=sway*.5;}
 }
 

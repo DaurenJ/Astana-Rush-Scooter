@@ -9,7 +9,7 @@ import { ride } from './rides.js';
 import { SIDE } from './streets.js';
 import { bake, disposeGeometries } from './bake.js';
 import { makeFleetCar, nextCar } from './fleet.js';
-import { roll } from './vehicleFx.js';
+import { roll, bounce } from './vehicleFx.js';
 import { PROPS, MAKERS, makeCar, hasTrucks, makeCoinMesh, makeRidePickup, makeBaursakPickup, makeCashbackPickup, makeWorkZone } from './props.js';
 import { NAURYZ, makeKozhePickup, makeKazanPickup } from './festive.js';
 import { makeEnergyPickup, makeKumysPickup } from './energy.js';
@@ -1028,9 +1028,9 @@ export function createTrack(scene) {
       if(f<0){o.soft=Math.min(1,o.vs/Math.max(1,o.k*(cruiseV||16)));o.v=0;}
     }
   }
-  let cruiseV=0;
+  let cruiseV=0, lastD=0;
   function sideTraffic(d,px,dt,base){
-    cruiseV=base;turning.clear();if(!streets)return;
+    cruiseV=base;turning.clear();lastD=d;if(!streets)return;
     for(const side of [1,-1]){
       const S=streets.now[side];if(S===null)continue;
       const f=side>0?1:-1, lane=side>0?1:-4, ahead=S-d;
@@ -1059,6 +1059,12 @@ export function createTrack(scene) {
     const fwd=o.k<0, go=Math.abs(o.move);
     if(!o.shift)o.x+=Math.cos(time*.55+o.wob*90)*.055*dt*Math.min(1,go/dt/7);
     const dx=o.x-(o.was??o.x);o.was=o.x;
+    if(o.s-(lastD||0)<50){                                     // дальше покачивания не видно
+      const v=Math.abs(o.vs||0), side=Math.abs(dx)>.15?0:dx/dt;
+      const gas=Math.max(-9,Math.min(4,(v-(o.vp??v))/dt)), turn=Math.max(-9,Math.min(9,(side-(o.xp??side))/dt));
+      o.gas=(o.gas||0)+(gas-(o.gas||0))*Math.min(1,dt*9);o.yaw=(o.yaw||0)+(turn-(o.yaw||0))*Math.min(1,dt*9);
+      bounce(o.obj,o.gas,(fwd?-1:1)*o.yaw,dt);o.vp=v;o.xp=side;
+    }
     const slope=Math.abs(dx)>.15?0:THREE.MathUtils.clamp(dx/Math.max(go,2*dt),-.32,.32), rest=fwd?Math.PI:0, goal=rest+(fwd?-1:1)*Math.atan(slope);
     o.obj.rotation.y+=(goal-o.obj.rotation.y)*(1-Math.exp(-dt*9));
   }
