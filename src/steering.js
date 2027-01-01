@@ -6,7 +6,9 @@ import {ride, limits} from './rides.js';
 // keySpeed — м/с со стрелок (всё в rides.js). AHEAD — м, насколько палец может обогнать героя.
 const AHEAD=4.5;
 // Занос на тормозе, радианы: прямо — чуть ведёт корму, со стрелкой — глубже. 0 и 0 — выключить.
-const DRIFT={straight:.14,turn:.2,from:5,max:.55};
+const DRIFT={straight:.14,turn:.2,from:5,max:.6};
+// Задний привод: держишь поворот под газом — корму выносит наружу, отпустил — качнётся обратно. tail — рад, 0 — выключить.
+const REAR={tail:.15,after:.1,grow:.4,full:14};
 // c: {dx — ход пальца в метрах, keys, stop, speed, canCross()}
 export function steer(st,dt,c){
   if(!(dt>0))return;
@@ -86,16 +88,17 @@ export function steer(st,dt,c){
     if(push)st.driftSide=push;
   }
   st.driftOn=drifting;
-  const sway=drifting?st.driftSide*(push?DRIFT.turn:DRIFT.straight)*Math.min(1,(c.speed-DRIFT.from)/7+.25):0;
+  const power=FEEL.road && keys && !drifting ? Math.min(1,Math.max(0,st.keyT-REAR.after)/REAR.grow)*Math.min(1,(c.speed||0)/REAR.full) : 0;
+  const sway=power?keys*REAR.tail*power:drifting?st.driftSide*(push?DRIFT.turn:DRIFT.straight)*Math.min(1,(c.speed-DRIFT.from)/7+.25):0;
   for(let n=Math.max(1,Math.ceil(dt/.01)),h=dt/n,i=0;i<n;i++){
     st.driftV=(st.driftV||0)+((sway-(st.drift||0))*85-(st.driftV||0)*12)*h;st.drift=(st.drift||0)+st.driftV*h;
   }
-  const soft=rate=>1-Math.exp(-dt*rate), gap=st.aim-x, hot=drifting || pace>11 && (Math.abs(gap)>3.3) ? 1 : 0;
+  const soft=rate=>1-Math.exp(-dt*rate), gap=st.aim-x, hot=drifting || pace>11 && (Math.abs(gap)>3.3) ? 1 : power>.7 ? .34 : 0;      // .34 — следы шин есть, а визга и вибрации на каждом повороте нет
   st.slip=(st.slip||0)+(hot-(st.slip||0))*soft(hot?13:3.6);
   const nose=(st.psi||0)-(st.driftWas||0);st.driftWas=st.drift;
   st.psi=st.drift+nose+(Math.max(-.52,Math.min(.52,Math.atan2(v+lead*.45,Math.max(FEEL.road?5:13,FEEL.road?c.speed||0:pace))*(.8+.45*st.slip)))-nose)*soft((FEEL.road?17:13)-5*st.slip);
   if(FEEL.road)st.psi=Math.max(-DRIFT.max,Math.min(DRIFT.max,st.psi));
-  st.wheel=(st.wheel||0)+(Math.max(-1,Math.min(1,gap*.7+v*.05+(FEEL.road?keys*.45:0)-(drifting?st.drift*1.8:st.slip*Math.sign(v)*.5)))-(st.wheel||0))*soft(18);
+  st.wheel=(st.wheel||0)+(Math.max(-1,Math.min(1,gap*.7+v*.05+(FEEL.road?keys*.45:0)-(drifting||power?st.drift*1.8:st.slip*Math.sign(v)*.5)))-(st.wheel||0))*soft(18);
   let nearest=avenue.leftWalk;
   for(let l=nearest+1;l<=2;l++){
     if(x<(laneX(l-1,st.distance)+laneX(l,st.distance))*.5)break;

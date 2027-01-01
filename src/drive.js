@@ -35,7 +35,7 @@ const css = `
 #game.wide #padB {margin-left:-66px} #game.wide #padB>b {width:132px;height:50px;border-radius:18px;grid-auto-flow:column;justify-content:center;gap:9px;background:#b3262a8c} #game.wide #padB.down>b {background:#ff4a3dd8}
 @media (max-width:350px) {#game:not(.wide) #padL>b,#game:not(.wide) #padR>b {width:84px} #game:not(.wide) #padB {margin-left:-38px} #game:not(.wide) #padB>b {width:76px}}
 #gear {position:absolute;z-index:1;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(150px + env(safe-area-inset-bottom,0px));display:none;width:62px;padding:7px 6px 6px;border-radius:14px;background:#0b2036b8;color:#fff;text-align:center;font:900 21px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
-#game.autogas #gear div {display:none}
+#game.autogas #gear div {display:none} #gear.brk {background:#d93025d9}
 #gear.on {display:block} #gear small {display:block;font-size:10px;font-weight:700;opacity:.8;margin-top:2px}
 #gear div {display:flex;flex-direction:column-reverse;gap:3px;margin-bottom:6px} #gear div i {height:9px;border-radius:4px;background:#ffffff2e;transition:background .12s}
 #gear div i.lit {background:#43d68c} #gear div i.lit:nth-child(n+4) {background:#ffc22e} #gear div i.lit:nth-child(5) {background:#ff5a3c}
@@ -58,7 +58,7 @@ export function createDrive(root) {
   const held = {};
   // ---------- скорость: ступени 0…5: двойное нажатие (или свайп вверх) +1, свайп вниз −1; машина сама держит выбранную ----------
   // Сам разгоняется: с PACE0 до PACE1 за RISE секунд (сначала живее, потом всё медленнее)
-  const PACE0 = .68, PACE1 = 1.42, RISE = 110; let pace = PACE0, born = 0;
+  const PACE0 = .68, PACE1 = 1.42, RISE = 110; let pace = PACE0, born = 0, braking = false;
   const TOP = 5, STEP = [0, .3, .58, .84, 1.1, 1.34], FLICK = 20, HOLD = 320, REPEAT = 170;
   let shownArrows = false, shownWay = '', cap = 9, tipT = 0, gear = 2, swipes = 0, still = 0, shown = -1;
   const meter = document.createElement('div'); meter.id = 'gear'; meter.innerHTML = '<div>' + '<i></i>'.repeat(TOP) + '</div><span>0</span><small></small>'; root.appendChild(meter);
@@ -73,7 +73,7 @@ export function createDrive(root) {
   }
   // Один свайп — одна ступень. Не отпускаешь палец после свайпа — ступени идут дальше сами (вниз — до остановки).
   const fingers = new Map();
-  const press = e => fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, dir: 0, timer: 0, at: e.timeStamp, steer: 0, way: 0, arrow: !!e.target.closest('.pad') });
+  const press = e => fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, dir: 0, timer: 0, at: e.timeStamp, steer: 0, way: 0, arrow: !!e.target.closest('.pad'), stop: way === 'arrows' && !e.target.closest('.pad') });   // stop — палец на пустом месте: тормоз
   // Двойное нажатие где угодно, кроме стрелок. Стучишь дальше — каждое следующее ещё +1.
   let tapAt = -1e9;
   const tapped = (e, f) => { if (CFG.autoGas) return;
@@ -143,19 +143,21 @@ export function createDrive(root) {
   return {
     // что выбрано; зовём каждый кадр езды на машине. target — доля полного хода
     // ahead — сколько метров до машины впереди
-    // boxed — со всех сторон машины: сами держим скорость передней, пока не откроется окно
-    read(dt, speed, ahead = 99, boxed = null, k = 1) {
+    // сама машина не тормозит: только палец на пустом месте (или кнопка, если рулим пальцем)
+    read(dt, speed, ahead = 99) {
+      let stop = !!held.brake; for (const f of fingers.values()) if (f.stop) stop = true;
+      if (stop !== braking) { braking = stop; meter.classList.toggle('brk', stop); if (stop) feel('slip'); }
       if (cap < 9 && ahead > 9) cap = 9;             // дорога открылась — снова своя скорость
       still = gear ? 0 : still + dt; const v = Math.round(speed * 3.6);
       if (v !== shown) { shown = v; digits.textContent = v; }
       tipT += dt; if (!CFG.autoGas) tip.classList.toggle('on', swipes < 3 && tipT < 12 || still > 3);
       const dx = slid; slid = 0;
-      if (CFG.autoGas && !held.brake) {
-        born += dt; pace += (PACE1 - pace) * dt / (RISE * .45);
-        tip.classList.toggle('on', born < 7);
-        return { dx, brake: false, target: Math.min(cap, pace, boxed === null || speed < 1 ? 9 : Math.max(.12, k * boxed / speed)), turn: steering() };
+      if (CFG.autoGas) tip.classList.toggle('on', (born += dt) < 9);
+      if (CFG.autoGas && !stop) {
+        pace += (PACE1 - pace) * dt / (RISE * .45);
+        return { dx, brake: false, target: Math.min(cap, pace), turn: steering() };
       }
-      return { dx, brake: !!held.brake, target: held.brake ? 0 : Math.min(cap, STEP[gear] * 1.1), turn: steering() };
+      return { dx, brake: stop, target: stop ? 0 : Math.min(cap, STEP[gear] * 1.1), turn: steering() };
     },
     hold(k, v) { held[k] = v; }, slide(m) { slid += m; },
     get gear() { return gear; }, set gear(v) { shift(v - gear, false); },
@@ -165,7 +167,7 @@ export function createDrive(root) {
     match(k) { cap = Math.min(cap, Math.max(0, k)); },
     near(text) { nearBox.textContent = text; nearBox.classList.remove('go'); void nearBox.offsetWidth; nearBox.classList.add('go'); },
     reset() { gear = 0; shift(2, false); still = 0; cap = 9; tipT = 0; slid = 0; pace = PACE0; born = 0; },
-    show(v) { const p = v && !!ride().road, arrows = p && way === 'arrows'; if (arrows !== shownArrows) { shownArrows = arrows; left.el.classList.toggle('on', arrows); right.el.classList.toggle('on', arrows); if (!arrows) { left.free(); right.free(); } } if (way !== shownWay) { shownWay = way; root.classList.toggle('finger', way === 'finger'); } if (p !== pads) { pads = p; brake.el.classList.toggle('on', p && !CFG.autoGas); root.classList.toggle('autogas', CFG.autoGas); brake.el.firstChild.textContent = t('ТОРМОЗ'); meter.classList.toggle('on', p); if (!p) tip.classList.remove('on'); else { tip.innerHTML = CFG.autoGas ? '<b>↔</b>' + t(way === 'finger' ? 'веди пальцем — руль' : 'нажимай стрелки') : (way === 'finger' ? '<b>↔</b>' + t('веди пальцем — руль') + '<br>' : '') + '<b>⇈</b>' + t('двойное нажатие — быстрее') + '<br><b>↓</b>' + t('свайп вниз — медленнее'); meter.lastChild.textContent = t('км/ч'); } free(); } if (v === on) return; on = v; box.classList.toggle('on', v); root.classList.toggle('driving', v); },
+    show(v) { const p = v && !!ride().road, arrows = p && way === 'arrows'; if (arrows !== shownArrows) { shownArrows = arrows; left.el.classList.toggle('on', arrows); right.el.classList.toggle('on', arrows); if (!arrows) { left.free(); right.free(); } } if (way !== shownWay) { shownWay = way; root.classList.toggle('finger', way === 'finger'); } if (p !== pads) { pads = p; brake.el.classList.toggle('on', p && (!CFG.autoGas || way === 'finger')); root.classList.toggle('autogas', CFG.autoGas); brake.el.firstChild.textContent = t('ТОРМОЗ'); meter.classList.toggle('on', p); if (!p) tip.classList.remove('on'); else { tip.innerHTML = CFG.autoGas ? '<b>↔</b>' + t(way === 'finger' ? 'веди пальцем — руль' : 'стрелки — руль') + (way === 'finger' ? '' : '<br><b>▣</b>' + t('пустое место — тормоз')) : (way === 'finger' ? '<b>↔</b>' + t('веди пальцем — руль') + '<br>' : '') + '<b>⇈</b>' + t('двойное нажатие — быстрее') + '<br><b>↓</b>' + t('свайп вниз — медленнее'); meter.lastChild.textContent = t('км/ч'); } free(); } if (v === on) return; on = v; box.classList.toggle('on', v); root.classList.toggle('driving', v); },
     draw(health) { const h = Math.max(0, Math.round(health)); if (h !== hp) { hp = h; bar.style.transform = `scaleX(${h / 100})`; bar.style.background = h > 55 ? '#43d68c' : h > 28 ? '#ffc22e' : '#ff4d40'; } },
   };
 }

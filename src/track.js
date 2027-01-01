@@ -770,7 +770,7 @@ export function createTrack(scene) {
   const OWN=[[-1,.62],[0,.52],[1,.43]], CONTRA=[[-4,.4],[-3,.4],[-2,.4]], AHEAD_M=132;   // встречка едет ровно: одна скорость, поэтому свободная полоса не захлопывается
   const lists=new Map([...OWN,...CONTRA].map(([l])=>[l,[]]));
   const holeK=d=>difficulty(d);
-  let thin=1, intent=0, clogs=[], nextClog=230, changeT=2, passed=0, close=0, myV=0, leadGap=99, leadV=0, lastD=0, lastX=0;
+  let thin=1, intent=0, clogs=[], nextClog=230, changeT=2, passed=0, close=0, myV=0, leadGap=99, leadV=0;
   function crowdFrom(d){clogs=[];nextClog=d+230;changeT=2;passed=close=0;for(const l of lists.values())l.next=l.gap=undefined;}
   const inClog=s=>clogs.some(c=>s>c.from&&s<c.to);
   function crowdCar(lane,at,k,own){
@@ -826,7 +826,7 @@ export function createTrack(scene) {
       }
     }
     // кто прямо перед нами: по нему машина игрока сама придерживает ход
-    leadGap=99;leadV=0;lastD=d;lastX=px;
+    leadGap=99;leadV=0;
     for(const o of obstacles)if(!o.hurt && o.type!=='walker' && o.p.block && o.s>d && Math.abs(o.x-px)<o.p.w/2+.72 && o.s-d-1.75<leadGap){leadGap=o.s-d-1.75;leadV=o.vs||0;}
     if(!alive)return;
     // «стенка» во всю ширину никому не нужна: средняя и левая машины в ней уходят вперёд
@@ -900,16 +900,6 @@ export function createTrack(scene) {
     o.x=m.from+(m.to-m.from)*u*u*u*(10-15*u+6*u*u);
     o.obj.rotation.y=Math.PI-dir*.13*16*u*u*(1-u)*(1-u);
     if(u>=1){o.shift=null;o.obj.rotation.y=Math.PI;o.obj.userData.turnSignal=0;}
-  }
-  // Зажали: впереди близко медленная машина, а соседние полосы закрыты. Возвращает скорость передней или null.
-  function boxed(v){
-    const near=Math.max(5,(v-leadV)*1.15+4);if(leadGap>near || leadV>=v)return null;
-    const d=lastD;
-    for(let lane=-4;lane<=1;lane++){
-      const x=laneX(lane,d), side=Math.abs(x-lastX);if(side<1.5||side>4.1)continue;
-      if(!obstacles.some(o=>!o.hurt&&o.type!=='walker'&&o.p.block&&Math.abs(o.x-x)<o.p.w/2+.85&&o.s+o.p.len>d-2.2&&o.s<d+(o.k>0?48:leadGap+9)))return null;
-    }
-    return leadV;
   }
   // мягкий контакт: толкнули в бампер — машина чуть откатилась, никто не улетает
   function bump(o,ahead){if(o.crowd&&o.k<0){if(ahead)o.s=Math.max(o.s,ahead);o.vs=Math.max(o.vs||0,myV+.6);}}
@@ -1707,7 +1697,7 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { set cruise(v) { cruise = v; }, set intent(v) { intent = v; }, bump, boxed, get passed() { return passed; }, get close() { return close; }, get leadGap() { return leadGap; }, get leadV() { return leadV; }, get clogs() { return clogs; }, addGate, fling, takeFright, clearVehicles, stopsNear: (a, b) => stopsBetween(a, b).length > 0, busStops, clearAhead,  setToyCheck(fn){toyAt=fn;}, warmTraffic, stock:()=>[...Object.values(pools).flat(),...Object.values(powerPool).flat()], setRoofSource(fn){roofSource=fn;}, setDropSource(fn){dropAt=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
+  return { set cruise(v) { cruise = v; }, set intent(v) { intent = v; }, bump, get passed() { return passed; }, get close() { return close; }, get leadGap() { return leadGap; }, get leadV() { return leadV; }, get clogs() { return clogs; }, addGate, fling, takeFright, clearVehicles, stopsNear: (a, b) => stopsBetween(a, b).length > 0, busStops, clearAhead,  setToyCheck(fn){toyAt=fn;}, warmTraffic, stock:()=>[...Object.values(pools).flat(),...Object.values(powerPool).flat()], setRoofSource(fn){roofSource=fn;}, setDropSource(fn){dropAt=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }
 
 

@@ -1899,7 +1899,7 @@ function step(real) {
   }
   const wheel=input.wheel();
   drive.show(state==='run');
-  pedals=state==='run' && ride().road && !railUntil ? drive.read(real,speed,track.leadGap,track.boxed(speed),gasK) : null;
+  pedals=state==='run' && ride().road && !railUntil ? drive.read(real,speed,track.leadGap) : null;
   if(pedals){wheel.dx=pedals.dx;wheel.stop=false;if(pedals.turn)wheel.keys=pedals.turn;}      // у машины свой палец: src/drive.js
   if(!locked && !railUntil && player.st.stumbleT<=0){
     player.st.control={...wheel,canCross:()=>lrt.crossingClear(player.st.distance,player.st.distance+(speed+1)*.23) && world.medianClear(speed*.11)};
@@ -1942,7 +1942,7 @@ function step(real) {
     }
     const kerb=ride().road && (player.st.x>CFG.roadHalf+.1 || player.st.x<avenue.left-.1);
     walkK+=((kerb?CFG.kerbSlow:1)-walkK)*(1-Math.exp(-dt*3));
-    const along=railUntil?1:walkK*Math.cos(player.st.psi||0)*(1-.1*(player.st.slip||0));
+    const along=railUntil?1:ride().road?walkK:walkK*Math.cos(player.st.psi||0)*(1-.1*(player.st.slip||0));   // машина сама ход не теряет: ни в повороте, ни в заносе
     speed = speedAt(player.st.distance) * ride().speed * gasK * along * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK) * (1 + Math.max(.2 * Math.min(1, dashT / .4) * (1 - scooterK), sprintBoost(speedAt(player.st.distance)) * sprintK * toCounter * (1 - .5 * scooterK)));   // на велосипеде и самокате рывок вдвое мягче: они и так быстрее
     cruise = pedals ? speedAt(player.st.distance) * 1.23 * dv.slow : 0;
     dashT = Math.max(0, dashT - dt);
