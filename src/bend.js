@@ -1,19 +1,23 @@
 // Дорога поворачивает. Вся игра по-прежнему считает мир прямым (полосы, столкновения), а на экране всё изгибается:
 // каждая вершина сдвигается вбок на столько, на сколько ушла ось дороги на её расстоянии. Это делает видеокарта.
-// Ось дороги — сумма двух плавных волн, поэтому дома и деревья стоят на своих местах, а не «гуляют».
+// Дорога в основном прямая, изредка — плавный поворот. Дома и деревья стоят на своих местах, а не «гуляют».
 import * as THREE from 'three';
 
-// [длина волны, м; кривизна 1/м]. Самый крутой изгиб — радиус около 125 м. Поставь кривизну 0 — дорога снова прямая.
-export const WAVES = [[690, .0050], [430, .0030]];
-const W = WAVES.map(([l]) => Math.PI * 2 / l), A = WAVES.map(([, k], i) => k / W[i] ** 2), PHASE = [.35, 2.1];
+// Повороты по кругу: [где начинается, м; сила и сторона (вправо — плюс)]. Сумма сил — ноль, чтобы город не закручивало.
+// Между началами не меньше 650 м: на экране помещается только один поворот.
+export const TURNS = [[600, 1], [1800, -1], [3200, -.8], [4400, .8]], LAP = 5400;
+const L = 170, K = .0055;                                   // длина поворота, м; самая большая кривизна (радиус около 180 м)
+const Q = Math.PI * 2 / L;
 // Float32Array нужен намеренно: three копирует uniform-объекты материалов, а типизированный массив оставляет общим
-export const U = new Float32Array(4);
-
+export const U = new Float32Array(4);                       // начало поворота впереди игрока, кривизна, сдвиг и наклон под игроком
+// ось и её наклон через u метров от начала поворота: кривизна плавно растёт и плавно спадает, дальше — прямая
+const side = (u) => { const v = Math.max(0, Math.min(L, u)); return .5 * (v * v / 2 + (Math.cos(v * Q) - 1) / Q ** 2) + L / 2 * Math.max(0, u - L); };
+const tilt = (u) => { const v = Math.max(0, Math.min(L, u)); return .5 * (v - Math.sin(v * Q) / Q); };
 
 const f = (x) => x.toFixed(8);
 export const BEND = `float bendS = clamp(-bendW.z, -60.0, 420.0);
-  float bendX = uBend.x * (cos(bendS * ${f(W[0])}) - 1.0) + uBend.y * (sin(bendS * ${f(W[0])}) - bendS * ${f(W[0])})
-    + uBend.z * (cos(bendS * ${f(W[1])}) - 1.0) + uBend.w * (sin(bendS * ${f(W[1])}) - bendS * ${f(W[1])});`;
+  float bendO = bendS - uBend.x, bendV = clamp(bendO, 0.0, ${f(L)});
+  float bendX = uBend.y * (0.25 * bendV * bendV + ${f(.5 / Q ** 2)} * (cos(bendV * ${f(Q)}) - 1.0) + ${f(L / 2)} * max(0.0, bendO - ${f(L)})) - uBend.z - uBend.w * bendS;`;
 {
   const C = THREE.ShaderChunk, from = 'mvPosition = modelViewMatrix * mvPosition;';
   if (!C.project_vertex.includes(from)) console.warn('bend: project_vertex changed');
@@ -47,16 +51,19 @@ export const BEND = `float bendS = clamp(-bendW.z, -60.0, 420.0);
 // Сдвиг вбок на расстоянии s впереди игрока, м (вправо — плюс)
 export function bendAt(s) {
   s = Math.max(-60, Math.min(420, s));
-  return U[0] * (Math.cos(s * W[0]) - 1) + U[1] * (Math.sin(s * W[0]) - s * W[0]) + U[2] * (Math.cos(s * W[1]) - 1) + U[3] * (Math.sin(s * W[1]) - s * W[1]);
+  return U[1] * side(s - U[0]) - U[2] - U[3] * s;
 }
 const OFF = new URLSearchParams(location.search).get('bend') === '0';     // ?bend=0 — прямая дорога, для сравнения
+let past = 0;                                               // на сколько дорога уже повернула до этого поворота
 export function setBend(d, k = 1) {
-  if (OFF) k = 0;
-
-  for (let i = 0; i < 2; i++) { const p = PHASE[i] + d * W[i] % (Math.PI * 2); U[i * 2] = A[i] * Math.sin(p) * k; U[i * 2 + 1] = A[i] * Math.cos(p) * k; }
+  d %= LAP; let i = TURNS.findIndex(([at]) => d < at + L + 60), at = TURNS[Math.max(0, i)][0];
+  if (i < 0) { i = 0; at += LAP; }                          // последний пройден — впереди первый поворот нового круга
+  past = 0; for (let j = 0; j < i; j++) past += TURNS[j][1] * K * L / 2;
+  const c = OFF ? 0 : K * TURNS[i][1] * k, s = at - d;
+  U[0] = s; U[1] = c; U[2] = c * side(-s); U[3] = c * tilt(-s);
 }
 // Куда сейчас смотрит дорога относительно «прямо», рад: на столько проплывает дальний город
-export const heading = () => -(U[1] * W[0] + U[3] * W[1]);
+export const heading = () => OFF ? 0 : -(past + U[3]);
 // Небо и дальний фон не гнём
 export function straight(material) { material.defines = { ...material.defines, NO_BEND: 1 }; return material; }
 
