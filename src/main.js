@@ -2023,13 +2023,13 @@ function step(real) {
   player.st.storm=weather.blizzard;
   player.update(dt, speed, state==='run' && dv.phase==='idle' ? track.obstacles : null, events.debug.wind);
   // пробежал свой рекорд — қара жорға
-  if(state==='run' && best>=150 && fromD<best && player.st.distance>=best){dance('zhorga',4);audio.dombra();runFx.celebrate?.(player.st);}
+  if(state==='run' && best>=150 && fromD<best && player.st.distance>=best){dance('zhorga',4);audio.dombra();CFG.confetti&&runFx.celebrate?.(player.st);}
   if(state==='run' && fromD<CFG.saluteAt && player.st.distance>=CFG.saluteAt){dispatchEvent(new Event('astana:salute'));audio.dombra();}
   if (state === 'run' && landmarks.guestBetween(fromD + .001, player.st.distance)) { timeLeft += PLACE_TIME; audio.coin(8); showSmall(t('📍 Известное место! +{0} с', PLACE_TIME)); }
   if(state==='run' && landmarks.gateBetween(fromD+.001,player.st.distance)!==null){
     timeLeft+=GATE_TIME;
     showBonus(t('🏛 Арка! +{0} с',GATE_TIME));
-    audio.delivery();runFx.celebrate?.(player.st);
+    audio.delivery();CFG.confetti&&runFx.celebrate?.(player.st);
   }
   if(state==='run'){
     if(player.st.distance>=ONCOMING&&!announcedOncoming&&!avenue.wide){
@@ -2043,7 +2043,7 @@ function step(real) {
   sounds(dt, wasAir);
   const block500=Math.floor(player.st.distance/500);
   const cheering=state==='run' && block500>0 && player.st.distance%500<55;
-  if(cheering && block500>Math.floor(fromD/500)) runFx.celebrate?.(player.st);
+  if(cheering && block500>Math.floor(fromD/500)) CFG.confetti&&runFx.celebrate?.(player.st);
   world.crowd.buses=track.atStop(); streets.update(player.st.distance); world.crowd.turning=track.turning;
   { const k=puddles.update(dt,player.st.distance,player.st.x,speed,player.vehicle,track.obstacles,perf.level,state==='run' && !railUntil,player.st.air); splashT-=dt; if(k>0 && splashT<=0){splashT=.16;audio.splash?.(k*Math.min(1,speed/18));} }
   world.update(dt,speed,player.st.distance,perf.level,player.st.x,cheering,perf.traffic,player.st.y,state==='run');
