@@ -17,7 +17,7 @@ const CLIPS = [['Walk', 16], ['Idle', 16], ['Run', 12]], ROWS = CLIPS.reduce((n,
 const ROW = { walk: [0, 16], idle: [16, 16], run: [32, 12] };
 const STRIDE = { walk: 1.4, run: 2.7 };                    // метров за цикл
 const AMOUNT = [150, 130, 100, 64], KINDS = [15, 15, 10, 7];  // сколько людей и обликов при каждом качестве графики
-const MAX = 150, REACH = 128, LOD = [14, 36, REACH];       // границы уровней, м
+const MAX = 172, REACH = 128, LOD = [14, 36, REACH];       // границы уровней, м
 const SIZE = [[1900, .012], [750, .035], [260, .12]];      // треугольников в фигуре и допустимая погрешность
 // куртки и рубашки: первый ноль — одежда как в модели
 const CLOTH = [0x2b3f5c, 0x7c2f33, 0x35594a, 0xc9b48c, 0x4b4f57, 0xb8793a, 0x5a4570, 0xd9d6cd, 0x27707a, 0x1f2328].map((c) => new THREE.Color(c));
@@ -95,7 +95,7 @@ export function createCrowd(scene) {
       const [o, a] = from[k], G = o.geometry.attributes, y = pos[k * 3 + 1] / tall;
       if (G.uv) { uv[j * 2] = G.uv.getX(a); uv[j * 2 + 1] = G.uv.getY(a); }
       if (o.material !== body.material) { c.copy(o.material.color); if (G.color) { c.r *= G.color.getX(a); c.g *= G.color.getY(a); c.b *= G.color.getZ(a); } paint.set([c.r, c.g, c.b, 1], j * 4); }
-      top[j] = y > .56 && y < .835 ? 1 : 0; rest.set([pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]], j * 3);
+      top[j] = y > (/Business/.test(model) ? .49 : .56) && y < .835 ? 1 : 0; rest.set([pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]], j * 3);
     });
     L.verts = keep.map((k) => from[k]); L.n = n;
     L.at = new Uint16Array(n * ROWS * 4); L.no = new Uint8Array(n * ROWS * 4);
@@ -154,20 +154,21 @@ export function createCrowd(scene) {
   function person(s, side, x, dir, pace, act) {
     const p = people.find((q) => !q.live) || (people.length < MAX ? (people.push({}), people.at(-1)) : null); if (!p) return null;
     return Object.assign(p, { live: true, s, side, line: x, off: x, offV: 0, push: 0, dir, pace, act, look: -1, phase: Math.random(), size: rnd(.95, 1.05), turn: act === 'idle' ? 0 : dir > 0 ? Math.PI : 0,
-      calm: act, scared: false, stare: 0, space: rnd(0, .85), cloth: Math.random() < .3 ? null : CLOTH[(Math.random() * CLOTH.length) | 0], wet: Math.random() < .6 });
+      calm: act, scared: false, stare: 0, stop: null, ready: 0, bus: null, space: Math.random(), cloth: Math.random() < .3 ? null : CLOTH[(Math.random() * CLOTH.length) | 0], wet: Math.random() < .6 });
   }
   let crew = 0;
-  // off — метры от линии прогулки: плюс к домам, минус к дороге
-  function band() { const edge = ride().road ? -1.35 : -.15, u = Math.random(); return edge + (1.35 - edge) * (ride().road ? Math.sqrt(u) : u); }
-  function group(s, side, room, blocked) {
+  // off — метры от линии прогулки: плюс к домам, минус к дороге; room — докуда можно, дальше клумбы
+  let room = .65;
+  function band() { const edge = ride().road ? -1.35 : -.15, u = Math.random(); return edge + (room - edge) * (ride().road ? Math.sqrt(u) : u); }
+  function group(s, side, free, blocked) {
     const kind = Math.random(), dir = Math.random() < .5 ? -1 : 1, pace = rnd(.95, 1.6), id = ++crew;
     if ((kind < .2 ? [0] : [0, 7, 14]).some((u) => blocked(side, s + dir * u))) return 0;
     const made = [];
-    if (kind < .2 && room >= 3) {                            // компания стоит и разговаривает
-      const n = Math.random() < .5 ? 3 : 2, x = rnd(.35, 1), a0 = Math.random() * 7;
+    if (kind < .2 && free >= 3) {                            // компания стоит и разговаривает
+      const n = Math.random() < .5 ? 3 : 2, x = Math.max(ride().road ? -1 : .1, room - rnd(.45, 1)), a0 = Math.random() * 7;
       for (let i = 0; i < n; i++) { const q = a0 + i / n * Math.PI * 2, p = person(s + Math.cos(q) * .52, side, x + Math.sin(q) * .5, 1, 0, 'idle'); if (p) { p.turn = Math.atan2(-Math.sin(q) * side, Math.cos(q)); p.rest = p.turn; made.push(p); } }
-    } else if (kind < .5 && room >= 2) {                     // пара рядом
-      const x = Math.max(ride().road ? -1 : .1, band() - .3); for (const e of [-.3, .3]) { const p = person(s + rnd(-.12, .12), side, x + e, dir, pace, 'walk'); if (p) made.push(p); }
+    } else if (kind < .5 && free >= 2) {                     // пара рядом
+      const x = Math.max(ride().road ? -1 : .1, Math.min(room, band()) - .3); for (const e of [-.3, .3]) { const p = person(s + rnd(-.12, .12), side, x + e, dir, pace, 'walk'); if (p) made.push(p); }
     } else { const p = person(s, side, band(), dir, pace, 'walk'); if (p) made.push(p); }
     for (const p of made) p.crew = id;
     return made.length;
@@ -175,13 +176,35 @@ export function createCrowd(scene) {
   // где-то людно, где-то почти пусто
   const busy = (s, side) => Math.max(.25, 1 + .55 * Math.sin(s / 47 + side * 2) + .4 * Math.sin(s / 19 + side));
   function fill(d, amount, blocked) {
-    let live = 0; for (const p of people) if (p.live) live++;
+    let live = 0; for (const p of people) if (p.live && p.stop === null) live++;
     for (const side of [-1, 1]) {
       far[side] = Math.max(far[side], d + 4);
       for (let i = 0; i < 40 && far[side] < d + REACH * .97 && live < amount; i++) { const n = group(far[side], side, amount - live, blocked); live += n; far[side] += n ? n * REACH * 2 / amount / mood / busy(far[side], side) * rnd(.5, 1.5) : 5; }
     }
   }
-  function reset(d) { for (const p of people) p.live = false; far[1] = far[-1] = d + 3; on = true; }
+  // ---- остановка: люди ждут под навесом и рядом с ним, а когда автобус стоит с открытыми дверями — идут садиться
+  // место: вдоль тротуара от середины навеса (плюс — навстречу игроку) и поперёк (плюс — к дороге)
+  const PLACES = [[1.3, -.2], [3.7, .1], [-1.9, -.1], [4.6, -.5], [-3.5, .2], [7.3, .55], [8, .95], [9.1, .7], [7.9, .35], [-4.3, -.5], [9.9, .75]];
+  const served = { '-1': null, 1: null };
+  function wait(d, amount, xOf, list) {
+    for (const side of [-1, 1]) for (const stop of list(side)) {
+      const at = d - stop.obj.position.z; if (at < d + 2 || at > d + REACH || served[side] !== null && Math.abs(served[side] - at) < 20) continue;
+      served[side] = at;
+      const spots = [...PLACES].sort(() => Math.random() - .5).slice(0, Math.round((4 + Math.random() * 5) * Math.min(1, amount / 110)));
+      for (const [along, across] of spots) {
+        const x = stop.obj.position.x - side * (across + rnd(-.12, .12)), p = person(at - along + rnd(-.15, .15), side, side * (x - xOf(side)), 1, 0, 'idle'); if (!p) return;
+        // смотрят на дорогу или туда, откуда придёт автобус
+        p.turn = p.rest = Math.atan2(-side * rnd(.25, 1), side * rnd(-.2, 1)); p.crew = ++crew; p.stop = at; p.ready = Math.random() < .65 ? rnd(.2, 4.5) : Infinity;
+      }
+    }
+  }
+  // дверь ближе всего к человеку у стоящего автобуса
+  function door(p, buses, xOf) {
+    let best = null, near = 16;
+    for (const o of buses) if (o.x * p.side > 0 || p.side < 0 && o.x < -8) for (const u of [.2, .52, .84]) { const s = o.s + o.p.len * u, e = Math.abs(s - p.s); if (e < near) { near = e; best = { s, off: p.side * (o.x + p.side * 1.3 - xOf(p.side)) }; } }
+    return best;
+  }
+  function reset(d) { served[1] = served[-1] = null; for (const p of people) p.live = false; far[1] = far[-1] = d + 3; on = true; }
 
   // встречные расходятся: каждый чуть сторонится
   function part() {
@@ -204,6 +227,7 @@ export function createCrowd(scene) {
     if (!on) reset(d);
     const q = Math.min(3, Math.max(0, quality | 0)), amount = Math.round(AMOUNT[q] * mood), kinds = ready.filter((i) => i < KINDS[q]);
     for (const p of people) if (p.live && (p.s < d - 7 || p.s > d + REACH + 20)) p.live = false;
+    room = xOf.room ?? .65; if (api.stops) wait(d, amount, xOf, api.stops);
     fill(d, amount, blocked);
     if (moving && tick % 2 === 0) part();
     const road = ride().road; let drops = 0;
@@ -213,17 +237,27 @@ export function createCrowd(scene) {
         if (LOOKS[p.look][0].startsWith('school')) { p.cloth = null; } }
       const ahead = p.s - d, base = xOf(p.side), x = base + p.side * p.off, L = looks[p.look];
       // машина едет по тротуару — отбегаем к домам, потом стоим и смотрим ей вслед
-      const danger = road && moving && speed > 3 && ahead > -4 && ahead < Math.max(13, speed * 1.5) && p.side * (x - px) < 1.9 && p.side * px > p.side * base - 3.2;
+      const danger = road && moving && speed > 3 && ahead > -4 && ahead < Math.max(13, speed * 1.5) && p.side * (x - px) < (p.stop === null ? 1.9 : 1.5) && !(p.stop !== null && p.off >= p.line - .3) && p.side * px > p.side * base - 3.2;
       if (danger) { p.scared = true; p.stare = rnd(1, 2.4); } else if (p.scared) { p.stare -= dt; if (p.stare < 0) { p.scared = false; p.act = p.calm; } }
-      const goal = p.scared ? Math.max(p.line, .75 + p.space) : p.line + THREE.MathUtils.clamp(p.push, -.7, .7), k = danger ? 5.5 : p.scared ? 3 : 2;
+      if (p.stop !== null && moving && !p.scared && p.ready < 99 && ahead < 100) {
+        if (!p.bus) { const at = door(p, api.buses, xOf); if (at && (p.ready -= dt) < 0) { p.bus = at; p.calm = 'walk'; } }
+        else {
+          const ds = p.bus.s - p.s, dx = p.bus.off - p.off, way = Math.hypot(ds, dx);
+          if (way < .3) { p.live = false; continue; }          // вошёл
+          const go = Math.min(1, 1.25 * dt / way); p.s += ds * go; p.off += dx * go; p.offV = 0; p.turn += Math.atan2(Math.sin(Math.atan2(p.side * dx, -ds) - p.turn), Math.cos(Math.atan2(p.side * dx, -ds) - p.turn)) * (1 - Math.exp(-dt * 6));
+        }
+      }
+      const boards = p.bus && !p.scared;
+      const goal = boards ? p.off : p.scared ? p.stop === null ? Math.max(p.line, room * (.25 + .75 * p.space)) : p.line : p.line + THREE.MathUtils.clamp(p.push, -.7, .7), k = danger ? 5.5 : p.scared ? 3 : 2;
       const h = Math.min(.033, dt); p.offV += (k * k * (goal - p.off) - 2 * k * p.offV) * h; p.offV = Math.max(-4.2, Math.min(4.2, p.offV)); p.off += p.offV * h;
       const rush = Math.abs(p.offV);
       p.act = p.scared ? rush > 1.3 ? 'run' : rush > .25 ? 'walk' : 'idle' : p.calm === 'idle' && rush > .25 ? 'walk' : p.calm;
+      if (boards) p.act = 'walk';
       const step = moving && !p.scared ? p.pace : 0; p.s += p.dir * step * dt;
       // модель смотрит на +z, вперёд по улице — это −z
       const face = p.scared && p.act === 'idle' ? Math.atan2(px - x, d - p.s > 0 ? 3 : 6) : p.calm === 'idle' && p.act === 'idle' ? p.rest : Math.atan2(p.side * p.offV, -p.dir * step || .001);
-      p.turn += Math.atan2(Math.sin(face - p.turn), Math.cos(face - p.turn)) * (1 - Math.exp(-dt * (p.scared ? 11 : 5)));
-      const pace = Math.hypot(step, rush);
+      if (!boards) p.turn += Math.atan2(Math.sin(face - p.turn), Math.cos(face - p.turn)) * (1 - Math.exp(-dt * (p.scared ? 11 : 5)));
+      const pace = boards ? 1.25 : Math.hypot(step, rush);
       if (moving) p.phase = (p.phase + dt * (p.act === 'idle' ? .16 : p.act === 'run' ? Math.max(2.4, pace) / STRIDE.run : pace / STRIDE.walk / p.size)) % 1;
       if (ahead > REACH || ahead < -6) continue;
       const l = L.lods[ahead < LOD[0] ? 0 : ahead < LOD[1] ? 1 : 2], n = l.n++;
@@ -241,5 +275,6 @@ export function createCrowd(scene) {
   }
   // в дождь и ночью людей меньше
   const weather = (rain, night) => { wet = rain; mood = (rain ? .65 : 1) * (night ? .8 : 1); };
-  return { update, reset, weather, get looks() { return looks; }, get people() { return people; } };
+  const api = { stops: null, buses: [], update, reset, weather, get looks() { return looks; }, get people() { return people; } };
+  return api;
 }

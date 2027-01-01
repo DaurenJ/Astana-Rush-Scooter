@@ -1119,6 +1119,8 @@ export function createWorld(scene) {
   const crowdX=side=>side>0 ? (avenue.classic ? 6.95 : 6.35) :
     avenue.classic ? -18.75 : avenue.yard ? avenue.yardLeft-2.85 : avenue.left-2.85;
   crowdX.y=CFG.curbHeight;
+  Object.defineProperty(crowdX,'room',{get:()=>avenue.classic ? .1 : .65});      // дальше к домам — клумбы и деревья
+  crowd.stops=side=>stops.filter(p=>p.side===side && p.obj.visible);
   const crowdBlocked=(side,s)=>clearFn(side,s,'stroll') || stops.some(stop=>stop.side===side &&
     stop.obj.visible && Math.abs(dNow-stop.obj.position.z-s)<BAY.end+5);
   function resetWalks(d){

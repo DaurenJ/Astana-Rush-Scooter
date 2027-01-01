@@ -2033,6 +2033,7 @@ function step(real) {
   const block500=Math.floor(player.st.distance/500);
   const cheering=state==='run' && block500>0 && player.st.distance%500<55;
   if(cheering && block500>Math.floor(fromD/500)) runFx.celebrate?.(player.st);
+  world.crowd.buses=track.atStop();
   world.update(dt,speed,player.st.distance,perf.level,player.st.x,cheering,perf.traffic,player.st.y,state==='run');
   placeLabel = landmarks.update(player.st.distance);
   if (avenue.classic) placeLabel = lrt.update(dt, player.st.distance, !!railUntil && dv.left, !!railUntil) || placeLabel;
@@ -2447,7 +2448,7 @@ requestAnimationFrame(frame);
 // Диагностические команды только по явной ссылке ?debug=1.
 // Обычная игра предоставляет загрузчику лишь безопасный статус.
 if (debugMode) window.__THREE = THREE;
-window.__game = debugMode ? {
+window.__game = debugMode ? { get crowd(){return world.crowd;},
   avenue, deliveryS, landmarks, dv, delivery, inspector, bully, weather, lrt, events, cityHumor, turns, selectRoad, startGame, setPause, audio, camera, scene, renderer,
   get railway() { return railway; }, tazy, lighting, get menuK() { return menuK; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, perf, drive, nudge:(dx)=>input.nudge(dx), get health(){return health;}, get gasK(){return gasK;}, act: (a) => {if(!railInput(a)){
