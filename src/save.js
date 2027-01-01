@@ -25,14 +25,15 @@ function clean(d) {
   if (o.nauryz === true) p.nauryz = true;
   p.up = {}; for (const k in o.up || {}) if (word(k)) p.up[k] = num(o.up[k], 5);
   p.outfits = [...new Set(['courier', ...(Array.isArray(o.outfits) ? o.outfits : []).filter(word)])];
+  if (Array.isArray(o.cars)) p.cars = [...new Set(o.cars.filter(word))].slice(0, 20);
   p.outfit = word(o.outfit) ? o.outfit : 'courier';
-  p.career = {}; for (const k of ['runs', 'meters', 'deliveries', 'express', 'vip', 'chain']) p.career[k] = num(o.career?.[k]);
+  p.career = {}; for (const k of ['over', 'runs', 'meters', 'deliveries', 'express', 'vip', 'chain']) p.career[k] = num(o.career?.[k]);
   const ids = ['deliv', 'dist', 'earn', 'coins', 'scooter', 'energy', 'cashback', 'roof', 'baursak'];
   if (p.day && Array.isArray(o.missions) && o.missions.length === 3 && o.missions.every((m) => ids.includes(m?.id)))
     p.missions = o.missions.map((m) => ({ id: m.id, goal: num(m.goal), have: num(m.have), done: m.done === true }));
   else delete p.day;
   const w = o.weekly;
-  if (w && /^\d{4}-W\d\d$/.test(w.id)) { p.weekly = { id: w.id, extra: w.extra === true, paid: (Array.isArray(w.paid) ? w.paid : []).filter(word) }; for (const k of ['meters', 'express', 'vip', 'chain']) if (k in w) p.weekly[k] = num(w[k]); }
+  if (w && /^\d{4}-W\d\d$/.test(w.id)) { p.weekly = { id: w.id, extra: w.extra === true, paid: (Array.isArray(w.paid) ? w.paid : []).filter(word) }; for (const k of ['meters', 'over', 'express', 'vip', 'chain']) if (k in w) p.weekly[k] = num(w[k]); }
   const h = d.h && typeof d.h === 'object' ? { step: num(d.h.step, 5), have: num(d.h.have), seen: d.h.seen === true, choice: word(d.h.choice) ? d.h.choice : '', end: d.h.end === true, ch: num(d.h.ch, 2), boss: d.h.boss === true, brand: ['qyran', 'tulpar'].includes(d.h.brand) ? d.h.brand : '',
     scarf: ['plain', 'oyu'].includes(d.h.scarf) ? d.h.scarf : '', pl: (Array.isArray(d.h.pl) ? d.h.pl : []).filter((x) => typeof x === 'string' && /^[\p{L}\d ·.«»-]{2,40}$/u.test(x)).slice(0, 12) } : null;
   return { h, p, b: num(d.b, 1e6), e: num(d.e), s: (Array.isArray(d.s) ? d.s : []).filter(word).slice(0, 60) };

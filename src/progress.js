@@ -62,7 +62,7 @@ for (const m of S.missions) if (!m.done && !playable(m)) { const n = POOL.find((
 const count = n => Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
 const C = S.career = {over:0,runs:0,meters:0,deliveries:0,express:0,vip:0,chain:0,...S.career};
 for(const k of Object.keys(C)) C[k]=count(C[k]);
-const titles = [[1,'Новичок'],[3,'Городской курьер'],[5,CFG.orders?'Эксперт доставки':'Мастер обгона'],[8,'Мастер маршрутов'],[10,'Легенда Астаны']];
+const titles = [[1,'Новичок'],[3,CFG.orders?'Городской курьер':'Городской водитель'],[5,CFG.orders?'Эксперт доставки':'Мастер обгона'],[8,'Мастер маршрутов'],[10,'Легенда Астаны']];
 const xp = () => Math.floor(count(S.totalEarned)/100)+Math.floor(C.meters/20)+50*C.deliveries;
 const tier = () => 1+Math.floor(Math.sqrt(xp()/250));
 let passportComplete = false;
@@ -115,6 +115,8 @@ const medals=[
   ['🔥','Король трафика','over',1000]
 ].filter(m=>CFG.orders ? m[2]!=='over' && (CFG.timer||m[2]!=='express') : m[2]==='meters'||m[2]==='over');
 if(!Array.isArray(S.history))S.history=[];
+// «Седан» раньше был бесплатным: кто уже играл, у того он остаётся
+if(!Array.isArray(S.cars)){S.cars=C.runs>0?['car']:[];save();}
 const listeners = [];
 export const progress = {
   completePassport() {
@@ -208,6 +210,13 @@ export const progress = {
     return reward;
   },
   onChange(f) { listeners.push(f); },
+  // ---- гараж ----
+  ownsCar: (id) => id === 'mini' || (S.cars || []).includes(id),
+  buyCar(id, price) {
+    if (!(price > 0) || this.ownsCar(id) || S.wallet < price) return false;
+    S.wallet -= price; (S.cars ||= []).push(id); save(); listeners.forEach((f) => f());
+    return true;
+  },
   // ---- гардероб ----
   get outfit() { return S.outfit || 'courier'; },
   owns: (id) => id === 'courier' || (S.outfits || []).includes(id) || (Object.hasOwn(unlocks,id) && unlocks[id]()),

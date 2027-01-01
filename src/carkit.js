@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { skyGloss } from './fleet.js';
+import { CFG } from './config.js';
 import { SURF } from './carkit-surf.js';
 
 const TEAL = 0x18b6c2;
@@ -71,7 +72,7 @@ export function kitCar(inner, body, wheels, model = 'camry') {
   if (F.nose) {
     gloss.map.needsUpdate = true;
     add(patch('slot', 12, 2, (u, v) => [-.4 + .8 * u, .62 + .065 * v, 4], [0, 0, -1], .008), skyGloss(new THREE.MeshStandardMaterial({ color: 0x0b1016, roughness: .15, side: THREE.DoubleSide })));
-    add(patch('badge', 4, 4, (u, v) => [-.075 + .15 * u, .58 + .15 * v, 4], [0, 0, -1], .016), new THREE.MeshStandardMaterial({ transparent: true, roughness: .3, side: THREE.DoubleSide, map: tex(128, 128, c => { c.fillStyle = '#18b6c2'; c.beginPath(); c.arc(64, 64, 60, 0, 7); c.fill(); parcel(c, 64, 64, 34, '#ffffff', '#0f97a4'); }) }), 1);
+    if (CFG.branded) add(patch('badge', 4, 4, (u, v) => [-.075 + .15 * u, .58 + .15 * v, 4], [0, 0, -1], .016), new THREE.MeshStandardMaterial({ transparent: true, roughness: .3, side: THREE.DoubleSide, map: tex(128, 128, c => { c.fillStyle = '#18b6c2'; c.beginPath(); c.arc(64, 64, 60, 0, 7); c.fill(); parcel(c, 64, 64, 34, '#ffffff', '#0f97a4'); }) }), 1);
   }
   // 5. колёса: шина с боковиной, полированный обод, пять двойных спиц, диск; суппорт не вращается
   const R = {}; let tyre = null;
@@ -88,8 +89,8 @@ export function kitCar(inner, body, wheels, model = 'camry') {
 
   // 6. наклейка на двери: бирюзовая волна, шаңырақ и надпись
   const wrap = new THREE.MeshStandardMaterial({ map: tex(1024, 320, livery), transparent: true, depthWrite: false, roughness: .35, polygonOffset: true, polygonOffsetFactor: -2 });
-  add(patch('left', 20, 5, (u, v) => [3, F.side[0] + F.side[1] * v, F.side[2] * (1 - 2 * u)], [-1, 0, 0], .005), wrap, 1);
-  add(patch('right', 20, 5, (u, v) => [-3, F.side[0] + F.side[1] * v, F.side[2] * (2 * u - 1)], [1, 0, 0], .005), wrap, 1);
+  if (CFG.branded) add(patch('left', 20, 5, (u, v) => [3, F.side[0] + F.side[1] * v, F.side[2] * (1 - 2 * u)], [-1, 0, 0], .005), wrap, 1);
+  if (CFG.branded) add(patch('right', 20, 5, (u, v) => [-3, F.side[0] + F.side[1] * v, F.side[2] * (2 * u - 1)], [1, 0, 0], .005), wrap, 1);
   // 7. заднее стекло: кант и нити обогрева
   add(patch('glass', 10, 5, (u, v) => [F.glass[0] * (1 - 2 * u), F.glass[1] + F.glass[2] * v, -4], [0, 0, 1], .014), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: tex(512, 256, (c, w, h) => {
     const q = c.createLinearGradient(0, 0, 0, 60); q.addColorStop(0, 'rgba(4,6,8,.9)'); q.addColorStop(1, 'rgba(4,6,8,0)'); c.fillStyle = q; c.fillRect(0, 0, w, 60);
@@ -109,8 +110,10 @@ export function kitCar(inner, body, wheels, model = 'camry') {
   // 9. светящийся короб доставки на крыше
   const face = tex(512, 128, sign), box = new THREE.MeshStandardMaterial({ map: face, emissiveMap: face, emissive: 0xffffff, emissiveIntensity: .25, roughness: .4 });
   const caps = new THREE.MeshStandardMaterial({ color: 0x0f8f9b, roughness: .4 }), base = new THREE.MeshStandardMaterial({ color: 0x14181d, roughness: .5 });
+  if (CFG.branded) {
   const p = probe('sign', 0, [0, 3, F.sign[1]], [0, -1, 0]), lamp = add(new THREE.BoxGeometry(F.sign[0], .19, .17), [caps, caps, caps, caps, box, box]); lamp.position.set(0, p.y + .135, F.sign[1]); lamp.castShadow = true;
   add(new THREE.BoxGeometry(F.sign[0] - .1, .05, .14), base).position.set(0, p.y + .02, F.sign[1]);
+  }
 
   let brakeK = 0, blinkT = 0, turn = 0;
   function update(dt, night, brake, wheel) {
@@ -127,7 +130,7 @@ export function kitCar(inner, body, wheels, model = 'camry') {
   return { group: K, update };
 }
 
-function wheelGeo(r, half, side) {
+export function wheelGeo(r, half, side) {
   const parts = [], out = (g, hex) => parts.push(colored(g, hex));
   // шина: профиль вокруг оси X
   const ri = r * .735, h = half, pts = [[ri, -h * .86], [r * .9, -h], [r * .975, -h * .86], [r, -h * .6], [r, h * .6], [r * .975, h * .86], [r * .9, h], [ri, h * .86]].map(([a, b]) => new THREE.Vector2(a, b));

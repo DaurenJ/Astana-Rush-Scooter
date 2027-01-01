@@ -8,8 +8,9 @@ import { CFG, laneX, avenue } from './config.js';
 import { makeScooter, makeCityBike, makeMoped, makeCar } from './props.js';
 import { makeFleetCar, makeCompactCar } from './fleet.js';
 import { kitCar } from './carkit.js';
+import { makeOwnCar, carLights } from './garageCars.js';
 import { roll as rollCar } from './vehicleFx.js';
-import { ride as pick, rideId, limits } from './rides.js';
+import { ride as pick, rideId, limits, RIDES } from './rides.js';
 import { dressCourier, courierPack as makeBag, BAGS, setCourierBrand } from './courier.js';
 import { prepareOutfits, applyOutfit, OUTFITS, makeScarf } from './outfits.js';
 
@@ -188,10 +189,11 @@ export function createPlayer(scene) {
   let car=null;
   const garage={};                       // по одной собранной машине на каждую модель
   function readyCar(){
-    const model=rideId()==='mini'?'mini':'camry', had=garage[model];
+    const id=rideId(), model=id==='car'?'camry':RIDES[id].road?id:'mini', had=garage[model];
     if(car && car!==had)car.visible=false;
     if(had && !had.userData.spare){car=had;return;}
-    const body=model==='mini'?makeCompactCar():makeFleetCar('camry',true);
+    const own=['baby','van','jeep'].includes(model), stock={suv:'cruiser',sport:'k5'}[model];
+    const body=own?makeOwnCar(model):model==='mini'?makeCompactCar():makeFleetCar(stock||'camry',true);
     if(had && !body){car=had;return;}
     if(had)had.removeFromParent();
     car=garage[model]=new THREE.Group();
@@ -199,7 +201,9 @@ export function createPlayer(scene) {
     if(inner.userData.fleet?.far)inner.userData.fleet.far.visible=false;
     const flip=new THREE.Group();flip.rotation.y=Math.PI;
     let kit=null;
-    if(body)try{const f=body.userData.fleet;kit=kitCar(body,f.near.children.find(o=>!f.wheels.includes(o)),f.wheels,model);}catch(e){console.warn('carkit',e);}
+    if(own)kit=carLights(body.userData.lamps);
+    else if(stock && body){const p=body.userData.p,v=body.userData.vehicle;kit=carLights({tail:[v.lampX+.04,v.tailY,-p.len/2-.05],head:[v.lampX,v.headY,p.len/2+.05]});}
+    else if(body)try{const f=body.userData.fleet;kit=kitCar(body,f.near.children.find(o=>!f.wheels.includes(o)),f.wheels,model);}catch(e){console.warn('carkit',e);}
     flip.add(inner);if(kit)flip.add(kit.group);car.add(flip);
     car.userData.spare=!body;
     const turnWheels=(inner.userData.fleet?.wheels||[]).filter(w=>w.position.z>0);for(const w of turnWheels)w.rotation.order='YXZ';

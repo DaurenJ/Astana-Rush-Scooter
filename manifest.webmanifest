@@ -1,7 +1,7 @@
 {
-  "name": "Astana Rush Scooter — курьер Астаны",
+  "name": "Astana Rush Scooter — гонки по Астане",
   "short_name": "Astana Rush Scooter",
-  "description": "Езжай по улицам Астаны, доставляй заказы, прыгай по крышам машин.",
+  "description": "Езжай по улицам Астаны, обгоняй поток, копи на новые машины.",
   "lang": "ru",
   "start_url": "./",
   "scope": "./",
