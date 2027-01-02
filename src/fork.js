@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CFG, avenue, laneX } from './config.js';
 import { armX, armTilt, setFork, cutRange, LIFT, TURNS, LAP } from './bend.js';
+import { SPREAD, limits } from './rides.js';
 import { createSteppe } from './steppe.js';
 import { createTunnel, LEN } from './tunnel.js';
 import { t } from './i18n.js';
@@ -29,7 +30,20 @@ export function createFork(scene, root, { world, landmarks, audio, feel, lightin
   const hud = document.createElement('div'); hud.id = 'fork'; hud.innerHTML = '<div><b>←</b><span></span></div><div><b>→</b><span></span></div>'; root.appendChild(hud);
   const pills = [...hud.children], S = world.samples;
   // at — место развилки (м), side — выбранная сторона (0 — ещё не решил), names — улицы слева и справа
-  const st = { at: null, side: 0, names: [], k: 0, lean: 0 };
+  // turn — куда сейчас повёрнут мир: −1 левый рукав … 1 правый; hold — сколько секунд держат руль, want — куда крутили последний раз
+  const st = { at: null, side: 0, names: [], turn: 0, bend: 0, lean: 0, hold: 0, dir: 0, want: 0, px: 0, shift: 0 };
+  // До LAST метров после развилки решает руль: передумал — переходишь на другой рукав. Дальше начинается островок.
+  const LAST = 84, HOLD = .24, EXTRA = 5, soft = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }, spare = (u) => EXTRA * (1 - soft((u - 62) / 38));
+  const bendOf = (q) => Math.sin(Math.max(-1, Math.min(1, q)) * Math.PI / 2);
+  // выбрать рукав или сменить выбор
+  function choose(side, px) {
+    const again = st.side !== 0, was = again && st.names[st.side > 0 ? 1 : 0], to = st.names[side > 0 ? 1 : 0]; st.side = st.lean = side; shown = '';
+    if (again) landmarks.split(st.at); landmarks.branch(to, st.at);
+    if (to === 'steppe') { wild = { from: st.at + ARM, to: Infinity }; back = false; steppe.begin(wild.from); }
+    else if (was === 'steppe') { wild = null; back = false; steppe.end(); } else if (!again) back = !!wild;
+    if (again && (was === 'steppe') !== (to === 'steppe')) world.refresh(last);
+    audio.click?.(); feel(again ? 'line' : 'curb');
+  }
   let set = null, last = 0, shown = '', back = false;
 
   // ---------- геометрия ----------
@@ -135,15 +149,15 @@ export function createFork(scene, root, { world, landmarks, audio, feel, lightin
     // за город можно свернуть на первой развилке, дальше — через раз; из степи одна из дорог всегда ведёт обратно
     if (wild ? Math.random() < .3 : count++ % 2 === 0) { if (Math.random() < .5) a = 'steppe'; else b = 'steppe'; }
     if (wild) { wild.to = s; steppe.until(s); }
-    Object.assign(st, { at: s, side: 0, k: 0, lean: 0, names: [a, b] }); landmarks.split(s); shown = '';
+    Object.assign(st, { at: s, side: 0, turn: 0, bend: 0, lean: 0, want: 0, names: [a, b] }); landmarks.split(s); shown = '';
     // туннель: по дороге к первой развилке и на трассе — всегда, в городе дальше — через раз
     if (wild) tunnel.plan(wild.from + 500, wild.to, true); else if (d < 1 || Math.random() < .55) tunnel.plan(d + 270, s - 200, false, free); else tunnel.drop();
   }
   const label = (i) => { const [kk, ru] = NAMES[st.names[i]]; pills[i].lastChild.innerHTML = ''; const n = document.createElement('small'); n.textContent = t(ru); pills[i].lastChild.append(kk, n); };
   function paint(d, px) {
-    const on = st.at !== null && d > st.at - 190 && d < st.at + 34; hud.classList.toggle('on', on); if (!on) return;
-    const side = st.side || st.lean, key = side + '/' + !!st.side; if (key === shown) return; shown = key;
-    pills.forEach((p, i) => { const mine = (i ? 1 : -1) === side; p.classList.toggle('pick', mine); p.classList.toggle('lost', !!st.side && !mine); });
+    const on = st.at !== null && d > st.at - 190 && d < st.at + LAST; hud.classList.toggle('on', on); if (!on) return;
+    const side = st.side || st.lean, sure = !!st.side && d > st.at + LAST - 12, key = side + '/' + sure; if (key === shown) return; shown = key;
+    pills.forEach((p, i) => { const mine = (i ? 1 : -1) === side; p.classList.toggle('pick', mine); p.classList.toggle('lost', sure && !mine); });
   }
 
   return {
@@ -151,12 +165,14 @@ export function createFork(scene, root, { world, landmarks, audio, feel, lightin
     near(s, before, after) { return tunnel.covers(s, before, 20) || st.at !== null && s > st.at - before && s < st.at + after; },
     // для улицы: что нельзя ставить на отрезке развилки
     wild: (s) => !!wild && s > wild.from && s < wild.to, steppe, tunnel, set free(f) { free = f; },
-    flat: (s) => !!wild && s > wild.from && s < wild.to || tunnel.covers(s),
+    flat: (s) => !!wild && s > wild.from && s < wild.to || tunnel.covers(s) || st.at !== null && s > st.at && s < st.at + GORE && (st.px - avenue.center) * (st.side || st.lean) < 0,
+    // на сколько сдвинулась ось дороги под машиной за этот кадр: сама машина при этом остаётся на месте
+    get shift() { return st.shift; },
     gone: (s) => !!wild && s > wild.from - 20 && s < wild.to || tunnel.covers(s, 34, 34),
     // ни тротуарных предметов, ни камер: за городом и на самой развилке
     bare: (s) => tunnel.covers(s, 28, 3) || !!wild && s > wild.from && s < wild.to || st.at !== null && s > st.at - 3 && s < st.at + ARM,
     clearAt(side, s, kind, from = s, to = s) { if (wild && to > wild.from && from < wild.to || tunnel.clearAt(kind, from, to)) return true; if (st.at === null) return false; if (kind === 'building') return to > st.at + 3 && from < st.at + ARM; return s > st.at - (kind === 'stop' ? 70 : kind === 'banner' ? 30 : 2) && s < st.at + ARM + (kind === 'stop' ? 40 : 3); },
-    reset(on) { tunnel.drop(); wild = null; count = 0; steppe.reset(); steppe.update(0, 0, 0, false); if (on) { steppe.build(); set ||= (lines = [], build()); } st.at = null; st.side = 0; setFork(null); hud.classList.remove('on'); cutRange(-1e6, -1e6); if (set) set.visible = false; last = 0; if (on) plan(rnd(720, 860), 0); },
+    reset(on) { SPREAD.lo = SPREAD.hi = 0; st.shift = st.hold = 0; tunnel.drop(); wild = null; count = 0; steppe.reset(); steppe.update(0, 0, 0, false); if (on) { steppe.build(); set ||= (lines = [], build()); } st.at = null; st.side = 0; setFork(null); hud.classList.remove('on'); cutRange(-1e6, -1e6); if (set) set.visible = false; last = 0; if (on) plan(rnd(720, 860), 0); },
     // d — путь, px — место поперёк, steer — куда крутят руль
     // возвращает true, когда заехал на заправку
     update(dt, d, px, steer, busy) {
@@ -164,14 +180,19 @@ export function createFork(scene, root, { world, landmarks, audio, feel, lightin
       this.move(dt, d, px, steer, busy); return fuel;
     },
     move(dt, d, px, steer, busy) {
-      if (st.at === null) { last = d; return; }
+      st.shift = 0; st.px = px; if (st.at === null) { last = d; return; }
       const u = d - st.at;
       if (u > -420 && !busy) { set ||= (lines = [], build()); if (!set.parent) { scene.add(set); set.visible = false; } if (set.userData.names !== st.names.join()) { st.names.forEach((n, i) => { write(i, n); label(i); }); furnish(set, st.names); } }
       // пока не доехал — подсказываем, куда сейчас попадёшь; на самой развилке решает место на дороге
-      const off = px - laneX(0); if (Math.abs(off) > .55) st.lean = Math.sign(off); else if (steer) st.lean = Math.sign(steer); else st.lean ||= 1;
-      if (!st.side && u >= 0) { st.side = st.lean; const to = st.names[st.side > 0 ? 1 : 0]; landmarks.branch(to, st.at); if (to === 'steppe') { wild = { from: st.at + ARM, to: Infinity }; steppe.begin(wild.from); } else back = !!wild; audio.click?.(); feel('curb'); }
-      if (st.side) st.k = Math.min(1, st.k + dt * 1.1);
-      setFork({ at: st.at, side: st.side, k: st.k * st.k * (3 - 2 * st.k) }); paint(d, px);
+      const way = Math.sign(steer || 0); st.hold = way && way === st.dir ? st.hold + dt : 0; st.dir = way; if (u > -60 && st.hold > HOLD) st.want = way;
+      if (!st.side) { const off = px - laneX(0); if (st.want) st.lean = st.want; else if (Math.abs(off) > .55) st.lean = Math.sign(off); else if (way) st.lean = way; else st.lean ||= 1; }
+      const a = u > 0 ? armX(1, u) : 0;
+      if (!st.side && u >= 0) choose(st.lean, px);
+      // держит руль в другую сторону и туда ещё можно доехать — меняем рукав
+      else if (st.side && u < LAST && st.hold > HOLD && way !== st.side) { SPREAD.lo = SPREAD.hi = spare(u); const [lo, hi] = limits(d), x = px + st.bend * a - way * a; if (x > lo - .3 && x < hi + .3) choose(way, px); }
+      if (st.side) { st.turn += Math.max(-dt * 2, Math.min(dt * 2, st.side - st.turn)); const b = bendOf(st.turn); st.shift = (st.bend - b) * a; st.bend = b; st.px += st.shift; }
+      { const e = u > 0 && u < 100 ? spare(u) * Math.min(1, u / 30) : 0, mid = Math.abs(st.turn) < .999; SPREAD.lo = st.side > 0 || mid ? e : 0; SPREAD.hi = st.side < 0 || mid ? e : 0; }
+      setFork({ at: st.at, side: 1, k: st.bend }); paint(d, px);
       if (set) { set.visible = u > (wild && !st.side ? -400 : -CFG.viewDistance - 75) && u < ARM + 30; set.position.set(0, LIFT, u); }
       cutRange(-u - .5, -u + ARM - 1);
       if (back && u > 45) { back = false; wild = null; steppe.end(); }
@@ -183,9 +204,9 @@ export function createFork(scene, root, { world, landmarks, audio, feel, lightin
     place(o, d) {
       const u = st.at === null ? -1 : o.s + o.p.len / 2 - st.at;
       if (u < 0 || st.at === null) { o.arm = undefined; o.away = false; o.armX = o.armYaw = 0; return; }
-      if (o.arm === undefined) o.arm = st.side && u > ARM * .7 ? st.side : o.lane < 0 ? -1 : o.lane === 1 ? 1 : Math.random() < .6 ? 1 : -1;      // встречные — с левого рукава: так они не пересекают тех, кто уходит налево
-      o.away = !!st.side && o.arm !== st.side; const k = o.arm - st.side * (st.k * st.k * (3 - 2 * st.k));
-      o.armX = k * armX(1, u); o.armYaw = -Math.atan(k * armTilt(u)); o.hidden = o.away && u > ARM;
+      if (o.arm === undefined) o.arm = st.side && d > st.at + LAST && u > ARM * .7 ? st.side : o.lane < 0 ? -1 : o.lane === 1 ? 1 : Math.random() < .6 ? 1 : -1;      // встречные — с левого рукава: так они не пересекают тех, кто уходит налево
+      const k = o.arm - st.bend; o.armX = k * armX(1, u); o.away = !!st.side && Math.abs(o.armX) > 1.2;     // пока рукава не разошлись, машины другого рукава такие же твёрдые
+      o.armYaw = -Math.atan(k * armTilt(u)); o.hidden = !!st.side && o.arm !== st.side && u > ARM;
     },
     setSeason(winter, night) { steppe.look(night, winter); tunnel.look(night, winter); M.dry.map = own(winter ? S.snow : S.turf); winter ? M.dry.color.setRGB(1, 1, 1) : M.dry.color.setRGB(...world.dryTone); M.dry.needsUpdate = true; M.grass.map = own(winter ? S.snow : S.turf); winter ? M.grass.color.setRGB(1, 1, 1) : M.grass.color.setRGB(.95, 1.5, .8); M.yard.map = own(winter ? S.frontageSnow : S.frontage); M.grass.needsUpdate = M.yard.needsUpdate = true; },
     warm() { set ||= (lines = [], build()); return set; }, state: st,

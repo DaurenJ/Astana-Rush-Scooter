@@ -51,6 +51,7 @@ export function createChase(scene, root, on) {
     return front > 3.5 ? front : 0;
   }
   return {
+    shift(q) { for (const u of units) if (Number.isFinite(u.x)) u.x += q; },
     get on() { return mode !== 'off'; }, get mode() { return mode; }, get level() { return level; }, get gap() { return gap; }, get near() { return near; }, get side() { return side; }, get x() { return units[0].x; }, get units() { return units; }, get list() { return list; }, start, stage,
     reset() { end(''); calm = 0; },
     // true — игрока останавливают: держать тормоз

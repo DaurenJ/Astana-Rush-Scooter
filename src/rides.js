@@ -38,12 +38,14 @@ export function chooseRide(v){
   try{localStorage.setItem(KEY,v);if(RIDES[v].road)localStorage.setItem(KEY+'.car',v);}catch{/* приватный режим */}
 }
 // туннель сужает улицу до проезжей части: перед въездом прижимает к дороге плавно
+// развилка: пока островок не начался, асфальта шире — можно перейти с рукава на рукав (fork.js)
+export const SPREAD={lo:0,hi:0};
 export const NARROW={from:1e6,to:-1e6,lo:0,hi:0};
 // где можно ехать поперёк улицы
 export function limits(s){
   if(!RIDES[id].road)return [laneX(avenue.leftWalk,s),laneX(2,s)];
   // машина заезжает и на тротуары; на проспекте слева — разделитель с LRT, туда ей нельзя
-  const lo=avenue.classic ? laneX(-1,s)-.28 : laneX(avenue.leftWalk,s)-.05, hi=laneX(2,s)+.05;
+  const lo=avenue.classic ? laneX(-1,s)-.28 : laneX(avenue.leftWalk,s)-.05-SPREAD.lo, hi=laneX(2,s)+.05+SPREAD.hi;
   if(s<NARROW.from-24 || s>NARROW.to+1)return [lo,hi];
   const k=Math.max(0,Math.min(1,(s-NARROW.from+24)/20));
   return [lo+(Math.max(lo,NARROW.lo)-lo)*k,hi+(Math.min(hi,NARROW.hi)-hi)*k];

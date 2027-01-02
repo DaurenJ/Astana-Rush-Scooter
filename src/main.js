@@ -12,7 +12,7 @@ import { CFG, avenue, laneX, bayOffset, hardStage, latePressure, ONCOMING, guard
 import { createInput } from './input.js';
 import { RIDES, GARAGE, ESCAPES, ride, rideId, chooseRide, lastCar } from './rides.js';
 import { createGarage } from './garage.js';
-import { createDrive, createSkid } from './drive.js';
+import { steerWay, createDrive, createSkid } from './drive.js';
 import { feel } from './feel.js';
 import { createTurn, wideView } from './view.js';
 import { createCoinFly, countUp, confetti } from './juice.js';
@@ -2143,7 +2143,9 @@ function step(real) {
   }
   track.intent = state==='run' && pedals ? pedals.turn || (Math.abs(player.st.vx||0)>1.2 ? Math.sign(player.st.vx) : 0) : 0;
   track.cruise = state === 'run' ? cruise : 0;
-  if (state === 'run' && fork.update(dt, player.st.distance, player.st.x, pedals ? pedals.turn || 0 : 0, false)) { health = Math.min(100, health + 40); audio.coin(8); warn(t('⛽ Заправка! Ремонт +40%')); }
+  const fuelled = state === 'run' && fork.update(dt, player.st.distance, player.st.x, pedals && pedals.turn || (steerWay() === 'finger' && Math.abs(player.st.vx || 0) > 2 ? Math.sign(player.st.vx) : 0), false);
+  if (state === 'run' && fork.shift) { const q = fork.shift, s = player.st; s.x += q; s.aim = (s.aim ?? s.x) + q; s.fromX += q; camX += q; chase.shift(q); }      // ось ушла под другой рукав — машина, камера и погоня стоят, где стояли
+  if (fuelled) { health = Math.min(100, health + 40); audio.coin(8); warn(t('⛽ Заправка! Ремонт +40%')); }
   inTunnel = fork.tunnel.update(dt, player.st, pedals ? pedals.turn || 0 : 0);
   if ((inTunnel > .2) !== tunnelLit) { tunnelLit = inTunnel > .2; tunnelLights(tunnelLit); }
   track.update(dt, player.st.distance, speed, state === 'run', dv.slow, player.st.x,perf.traffic,weather.blizzard);
