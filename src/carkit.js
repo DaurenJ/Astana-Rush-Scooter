@@ -130,7 +130,9 @@ export function kitCar(inner, body, wheels, model = 'camry') {
   return { group: K, update };
 }
 
-export function wheelGeo(r, half, side) {
+// style: n — сколько спиц, lean — наклон, thin — ширина, face/ring — цвет, dark — всё чёрное
+export function wheelGeo(r, half, side, style = {}) {
+  const shine = style.dark ? 0x17191c : style.face || 0xb7bdc3, hoop = style.dark ? 0x202327 : style.ring || 0xc9ced3;
   const parts = [], out = (g, hex) => parts.push(colored(g, hex));
   // шина: профиль вокруг оси X
   const ri = r * .735, h = half, pts = [[ri, -h * .86], [r * .9, -h], [r * .975, -h * .86], [r, -h * .6], [r, h * .6], [r * .975, h * .86], [r * .9, h], [ri, h * .86]].map(([a, b]) => new THREE.Vector2(a, b));
@@ -139,12 +141,16 @@ export function wheelGeo(r, half, side) {
   out(lay(new THREE.CylinderGeometry(ri, ri * .96, h * 1.7, 30, 1, true).scale(1, 1, 1)), 0x2a2e33);
   out(turnIn(lay(new THREE.CylinderGeometry(ri * .99, ri * .95, h * 1.7, 30, 1, true))), 0x1b1e22);
   const x = side * h * .84;
-  const ring = new THREE.TorusGeometry(ri * .965, r * .028, 6, 36); ring.rotateY(Math.PI / 2); ring.translate(x, 0, 0); out(ring, 0xc9ced3);
+  const ring = new THREE.TorusGeometry(ri * .965, r * .028, 6, 36); ring.rotateY(Math.PI / 2); ring.translate(x, 0, 0); out(ring, hoop);
   const disc = lay(new THREE.CylinderGeometry(r * .5, r * .5, .02, 26)); disc.translate(side * h * .1, 0, 0); out(disc, 0x565c62);
   const back = lay(new THREE.CylinderGeometry(ri, ri, .01, 26)); back.translate(-side * h * .35, 0, 0); out(back, 0x0b0c0e);
-  for (let i = 0; i < 5; i++) for (const s of [-1, 1]) {
+  if (style.n) for (let i = 0; i < style.n; i++) {
+    const S = new THREE.Shape(), a = style.lean * ri, k = r * .034 * style.thin, e = 1 + style.lean; S.moveTo(-k * .7, r * .1); S.lineTo(k * .7, r * .1); S.quadraticCurveTo(k + a * .2, ri * .55, a + k * e, Math.sqrt(ri * ri * .94 - a * a)); S.lineTo(a - k * e, Math.sqrt(ri * ri * .94 - a * a)); S.quadraticCurveTo(-k + a * .2, ri * .55, -k * .7, r * .1);
+    for (const [d, hex] of [[.034, 0x23272c], [.003, shine]]) { const g = new THREE.ExtrudeGeometry(S, { depth: d, bevelEnabled: false, curveSegments: 4 }); g.rotateY(side * Math.PI / 2); g.translate(x - side * (d < .01 ? .001 : .036), 0, 0); g.rotateX(i * Math.PI * 2 / style.n); out(g, hex); }
+  }
+  else for (let i = 0; i < 5; i++) for (const s of [-1, 1]) {
     const S = new THREE.Shape(); const a0 = s * r * .035, a1 = s * r * .2; S.moveTo(a0 - r * .03, r * .1); S.lineTo(a0 + r * .03, r * .1); S.lineTo(a1 + r * .038, ri * .97); S.lineTo(a1 - r * .038, ri * .97);
-    for (const [d, w, hex] of [[.035, 1, 0x2b3036], [.004, .55, 0xb7bdc3]]) {
+    for (const [d, w, hex] of [[.035, 1, 0x2b3036], [.004, .55, shine]]) {
       const g = new THREE.ExtrudeGeometry(S, { depth: d, bevelEnabled: false }); if (w < 1) { g.translate(-(a0 + a1) / 2, 0, 0); g.scale(w, 1, 1); g.translate((a0 + a1) / 2, 0, 0); }
       g.rotateY(side * Math.PI / 2); g.translate(side > 0 ? x - (w < 1 ? .001 : .036) : x + (w < 1 ? .001 : .036), 0, 0); g.rotateX(i * Math.PI * .4); out(g, hex);
     }

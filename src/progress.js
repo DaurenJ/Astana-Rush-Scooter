@@ -212,8 +212,19 @@ export const progress = {
   onChange(f) { listeners.push(f); },
   // ---- гараж ----
   ownsCar: (id) => id === 'mini' || (S.cars || []).includes(id),
+  // тюнинг: что куплено ('paint:red') и что стоит на машине
+  tuneOf: (car) => ({ ...(S.tune?.[car]?.on || {}) }),
+  ownsTune: (car, key) => (S.tune?.[car]?.own || []).includes(key),
+  buyTune(car, key, price) {
+    if (!(price >= 0) || S.wallet < price) return false; const T = (S.tune ||= {})[car] ||= { own: [], on: {} };
+    if (!T.own.includes(key)) { S.wallet -= price; T.own.push(key); } save(); listeners.forEach((f) => f()); return true;
+  },
+  setTune(car, on) { ((S.tune ||= {})[car] ||= { own: [], on: {} }).on = { ...on }; save(); },
+  // уходы от погони: каждый пройденный этап; за goal — патрульная машина
+  get escapes() { return S.escapes || 0; },
+  escaped(goal) { S.escapes = (S.escapes || 0) + 1; const won = S.escapes >= goal && !this.ownsCar('police'); if (won) (S.cars ||= []).push('police'); save(); return won; },
   buyCar(id, price) {
-    if (!(price > 0) || this.ownsCar(id) || S.wallet < price) return false;
+    if (!(price > 0) || !Number.isFinite(price) || this.ownsCar(id) || S.wallet < price) return false;
     S.wallet -= price; (S.cars ||= []).push(id); save(); listeners.forEach((f) => f());
     return true;
   },

@@ -9,7 +9,7 @@ import { createCrashRig } from './crashRig.js';
 import { createPuddles } from './puddles.js';
 import { CFG, avenue, laneX, bayOffset, hardStage, latePressure, ONCOMING, guardRecoveryTime, mistakePenalty, coinTimeAt } from './config.js';
 import { createInput } from './input.js';
-import { RIDES, GARAGE, ride, rideId, chooseRide, lastCar } from './rides.js';
+import { RIDES, GARAGE, ESCAPES, ride, rideId, chooseRide, lastCar } from './rides.js';
 import { createGarage } from './garage.js';
 import { createDrive, createSkid } from './drive.js';
 import { feel } from './feel.js';
@@ -354,7 +354,18 @@ const chase = createChase(scene, document.getElementById('game'), {
     const fine = Math.min(dv.earned, Math.max(1000, round50(dv.earned * .2))); dv.earned -= fine; updateEarn(true); audio.whistle();
     warn(fine > 0 ? t('👮 Штраф −{0}', money(fine)) : t('👮 Предупреждение. Езжай аккуратно'));
   },
-  escape() { const sum = 1500; dv.earned += sum; updateEarn(true); audio.coin(10); warn(t('😎 Оторвался! +{0}', money(sum))); },
+  // ступень пройдена: чем дальше, тем дороже
+  escape(level, last) {
+    const sum = [1500, 3000, 6000][level - 1]; dv.earned += sum; updateEarn(true); audio.coin(10);
+    const won = progress.escaped(ESCAPES); warn(last ? t('🏆 Ушёл от погони! +{0}', money(sum)) : t('😎 Оторвался! +{0}', money(sum)));
+    if (won) { audio.delivery(); tip('patrol-car', t('🚓 Патрульная машина теперь твоя! Она в гараже'), 1); }
+  },
+  stage(n) { audio.wail(1); feel('slip'); warn(n === 2 ? t('🚨 Теперь их двое!') : t('🚨 Впереди перекрывают дорогу!')); },
+  // машина поперёк двух полос; свободную говорим сразу
+  block(d) {
+    if (railway.near(d + 136, 60, 60)) return false; const open = track.addBlock(d); if (!open) return false;
+    warn(open < 0 ? t('🚧 Перекрыто! Проезд слева ←') : t('🚧 Перекрыто! Проезд справа →')); return true;
+  },
 });
 const crashRig = createCrashRig(scene, particles.emit);
 const puddles = createPuddles(scene, world.asphalt);
@@ -611,7 +622,7 @@ function showRide() {
   for (const b of document.querySelectorAll('#ridePick button')) b.setAttribute('aria-pressed', String(b.dataset.ride === rideId()));
 }
 // чужую машину из старой ссылки или памяти не выдаём
-const garage = createGarage(root, { onShow: () => showRide(), onMoney: () => { updateMenuWallet(); }, onBuy: () => audio.delivery(), click: () => { audio.unlock(); audio.click(); } });
+const garage = createGarage(root, { onShow: () => showRide(), onMoney: () => { updateMenuWallet(); }, onBuy: () => audio.delivery(), click: () => { audio.unlock(); audio.click(); }, onTune: (look) => player.tune(look) });
 if (ride().road && !progress.ownsCar(rideId()) && !debugMode) chooseRide('mini');
 if (!progress.ownsCar(lastCar()) && !debugMode) { const had = rideId(); chooseRide('mini'); chooseRide(had); }
 $('menuGarage').addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); garage.open(); });
@@ -879,7 +890,7 @@ function updateDelivery(dt) {
     dv.phase='idle';dv.slow=1;corner.approach(false,1,0,999);delivery.update(dt,1e8,0,BAGS[0],BAGS[0],false);
     // деньги за дорогу: тихо, по сотне метров
     const hundred=Math.floor(player.st.distance/100);
-    if(state==='run' && hundred>paidHundred){dv.earned+=(hundred-paidHundred)*CFG.payMetres*(ride().pay||1);paidHundred=hundred;updateEarn();}
+    if(state==='run' && hundred>paidHundred){dv.earned+=Math.round((hundred-paidHundred)*CFG.payMetres*(ride().pay||1));paidHundred=hundred;updateEarn();}
     return;
   }
   const d = player.st.distance, s = deliveryS(dv.k), ahead = s - d;
@@ -1267,7 +1278,7 @@ function causeText() {
 }
 // Ближайшая покупка: сколько осталось. Нажатие открывает магазин.
 function showNextBuy() {
-  const car = ride().road && GARAGE.find(([id]) => !progress.ownsCar(id)), b = $('oNext'); delete b.dataset.car;
+  const car = ride().road && GARAGE.find(([id, p]) => !progress.ownsCar(id) && Number.isFinite(p)), b = $('oNext'); delete b.dataset.car;
   if (car) {                                            // на машине копим на следующую машину
     const [id, price] = car, ok = progress.wallet >= price; b.hidden = false; b.dataset.car = id; b.classList.toggle('ready', ok);
     b.firstElementChild.innerHTML = '🚗 ' + (ok ? th('На «{0}» хватает! Открыть гараж', t(RIDES[id].name)) : th('До машины «{0}» осталось {1}', t(RIDES[id].name), money(price - progress.wallet)));
@@ -2109,12 +2120,12 @@ function step(real) {
   shake = Math.max(shake, railway.update(dt, { d: player.st.distance, speed, state, busy: avenue.wide || events.busy() || !!railUntil || dv.phase !== 'idle' }));
   if(state==='run'){
     const n=ride().road?track.passed-overtook:0;
-    if(n>0){overtook+=n;if(!CFG.orders){dv.earned+=n*CFG.payPass*(ride().pay||1);updateEarn();}timeLeft+=n*CFG.passTime;const e=$(CFG.timer?'ovt':'timer');e.textContent='🚗 '+overtook;e.classList.remove('up');void e.offsetWidth;e.classList.add('up');}
+    if(n>0){overtook+=n;if(!CFG.orders){dv.earned+=Math.round(n*CFG.payPass*(ride().pay||1));updateEarn();}timeLeft+=n*CFG.passTime;const e=$(CFG.timer?'ovt':'timer');e.textContent='🚗 '+overtook;e.classList.remove('up');void e.offsetWidth;e.classList.add('up');}
     // обгон впритык: деньги и серия, пока не заденешь или не отстанешь на 4 секунды
     nearT-=dt;if(nearT<=0)nearRow=0;
     if(ride().road && track.close>nearSeen){
       nearSeen=track.close;nearRow=Math.min(9,nearRow+1);nearT=4;
-      const sum=100*nearRow*(ride().pay||1);dv.earned+=sum;updateEarn(true);audio.whoosh();feel('pass');
+      const sum=Math.round(100*nearRow*(ride().pay||1));dv.earned+=sum;updateEarn(true);audio.whoosh();feel('pass');
       if(CFG.popups)drive.near(t('Впритык')+(nearRow>1?' ×'+nearRow:'')+' +'+money(sum));
     }
     if(ride().road)for(const c of track.clogs){

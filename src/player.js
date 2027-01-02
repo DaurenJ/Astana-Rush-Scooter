@@ -11,6 +11,8 @@ import { kitCar } from './carkit.js';
 import { makeOwnCar, carLights } from './garageCars.js';
 import { roll as rollCar } from './vehicleFx.js';
 import { createSuspension } from './suspension.js';
+import { createTuner } from './tuning.js';
+import { progress } from './progress.js';
 import { ride as pick, rideId, limits, RIDES } from './rides.js';
 import { dressCourier, courierPack as makeBag, BAGS, setCourierBrand } from './courier.js';
 import { prepareOutfits, applyOutfit, OUTFITS, makeScarf } from './outfits.js';
@@ -193,7 +195,7 @@ export function createPlayer(scene) {
     const id=rideId(), model=id==='car'?'camry':RIDES[id].road?id:'mini', had=garage[model];
     if(car && car!==had)car.visible=false;
     if(had && !had.userData.spare){car=had;return;}
-    const own=['baby','van','jeep'].includes(model), stock={suv:'cruiser',sport:'k5'}[model];
+    const own=['baby','van','jeep'].includes(model), stock={suv:'cruiser',sport:'k5',police:'police'}[model];
     const body=own?makeOwnCar(model):model==='mini'?makeCompactCar():makeFleetCar(stock||'camry',true);
     if(had && !body){car=had;return;}
     if(had)had.removeFromParent();
@@ -214,16 +216,21 @@ export function createPlayer(scene) {
     if(wheels.length===4){
       for(const o of [...fleet.near.children])if(!wheels.includes(o))body0.add(o);
       fleet.near.add(body0);
-      rig=createSuspension(wheels.map(w=>[w.position.x,(w.position.z+oz)*sz]),{suv:1.12,jeep:1.16,van:1.08,sport:.84,baby:.94}[model]||1);
+      rig=createSuspension(wheels.map(w=>[w.position.x,(w.position.z+oz)*sz]),{suv:1.12,jeep:1.16,van:1.08,sport:.84,police:.9,baby:.94}[model]||1);
       rig.base=wheels.map(w=>w.position.y);
     }
     car.userData.rig=rig;
+    const bar=inner.userData.bar;
+    if(bar){body0.add(bar);bar.position.z-=oz;bar.scale.z=1/sz;}                  // маячки качаются вместе с кузовом
+    if(model==='camry' && kit && body){car.userData.tuner=createTuner(fleet.near.children.includes(body0)?body0.children[0]:null,wheels,kit.group);car.userData.tuner.set(progress.tuneOf('car'));}
+    let flashT=0;
     // всё, что мнётся при аварии (crashRig.js): меш и его место в осях машины
     flip.updateWorldMatrix(true,true);
     const inv=new THREE.Matrix4().copy(flip.matrixWorld).invert(), parts=[];
     for(const g of [body0,kit?.group])g?.traverse(o=>{if(o.isMesh && o.geometry.attributes.position)parts.push({mesh:o,m:inv.clone().multiply(o.matrixWorld)});});
     if(rig)car.userData.parts=parts;
     car.userData.roll=(meters,dt=0)=>{
+      if(bar)bar.userData.flash(flashT+=dt||1/60,true);
       if(inner.userData.vehicle)rollCar(inner,meters);
       if(rig){
         inner.position.y=inner.rotation.x=0;
@@ -1325,7 +1332,7 @@ export function createPlayer(scene) {
     if(takeaway)carryFood();
   }
 
-  return { get vehicle(){return ride;}, st, act, revive, shove, setRide(){selectRide(false);}, setScarf, setBrand, setSeason, coastSpeed, get gesture(){return {...gesture};}, get animation(){return hero?{name:hero.current,time:hero.actions[hero.current]?.time,duration:hero.actions[hero.current]?.getClip().duration}:null;}, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
+  return { get vehicle(){return ride;}, st, act, revive, shove, setRide(){selectRide(false);}, tune(t){garage.camry?.userData.tuner?.set(t);}, setScarf, setBrand, setSeason, coastSpeed, get gesture(){return {...gesture};}, get animation(){return hero?{name:hero.current,time:hero.actions[hero.current]?.time,duration:hero.actions[hero.current]?.getClip().duration}:null;}, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
 }
 
 

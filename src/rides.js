@@ -13,12 +13,15 @@ export const RIDES={
 baby:{name:'Малыш',half:0.86,front:1.74,back:1.74,high:1.5,low:1.5,speed:1.27,follow:14,turn:32,topSpeed:12.4,keySpeed:8.6,harm:46,pull:1.25,hum:.78,road:true},
   van:{name:'Микрик',half:0.9,front:1.78,back:1.78,high:1.85,low:1.85,speed:1.24,follow:10.5,turn:24,topSpeed:9.8,keySpeed:7,harm:36,pull:.95,hum:.68,pay:1.4,road:true},
   jeep:{name:'Вездеход',half:0.96,front:2.02,back:1.96,high:1.7,low:1.7,speed:1.28,follow:10.5,turn:24,topSpeed:9.8,keySpeed:7,harm:24,pull:1,hum:.5,road:true},
-  car:{name:'Седан',half:0.95,front:2.27,back:2.22,high:1.45,low:1.45,speed:1.42,follow:11.5,turn:27,topSpeed:10.5,keySpeed:7,harm:34,pull:1,hum:.5,road:true},
+  car:{name:'Camry',half:0.95,front:2.27,back:2.22,high:1.45,low:1.45,speed:1.42,follow:11.5,turn:27,topSpeed:10.5,keySpeed:7,harm:34,pull:1,hum:.5,road:true},
   suv:{name:'Джип',half:0.94,front:2.28,back:2.28,high:1.77,low:1.77,speed:1.4,follow:11,turn:25,topSpeed:10.2,keySpeed:7.2,harm:19,pull:1.1,hum:.42,pay:1.15,road:true},
+  police:{name:'Патруль',half:0.93,front:2.28,back:2.28,high:1.42,low:1.42,speed:1.52,follow:13,turn:30,topSpeed:11.8,keySpeed:8.1,harm:22,pull:1.4,hum:.38,pay:1.25,patrol:true,road:true},
   sport:{name:'Спорт',half:0.93,front:2.28,back:2.28,high:1.42,low:1.42,speed:1.56,follow:13.5,turn:31,topSpeed:12.2,keySpeed:8.4,harm:32,pull:1.5,hum:.36,road:true},
 };
 // гараж: порядок и цены; «Компакт» есть у всех. pay выше — во сколько раз больше платят
-export const GARAGE=[['mini',0],['baby',12000],['van',25000],['jeep',45000],['car',70000],['suv',110000],['sport',160000]];
+export const GARAGE=[['mini',0],['baby',12000],['van',25000],['jeep',45000],['car',70000],['suv',110000],['sport',160000],['police',Infinity]];
+// патрульную не продают: её отдают тому, кто столько раз ушёл от погони
+export const ESCAPES=10;
 let id='mini';      // новичок сразу садится в машину
 // компактная вышла 1.01.2027: кто ездил на седане, один раз пересаживается на неё, потом выбор его
 try{if(localStorage.getItem(KEY)==='car' && !localStorage.getItem(KEY+'.mini')){localStorage.setItem(KEY,'mini');}localStorage.setItem(KEY+'.mini','1');}catch{/* приватный режим */}

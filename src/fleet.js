@@ -44,7 +44,7 @@ const colors = {
 };
 const models = new Map(), distant = new Map();
 const variants = new WeakMap();
-const paint = new THREE.MeshStandardMaterial({
+export const paint = new THREE.MeshStandardMaterial({
   vertexColors:true, roughness:0.34, metalness:0.19, side:THREE.DoubleSide,
 });
 // Лак и стёкла без карты окружения: отражаем градиент неба по вектору
@@ -218,7 +218,7 @@ function markPaint(g) {
   for(let i=0;i<a.length;i+=4)a[i+3]=key(i)===main?255:0;
 }
 // Vary body paint only. All instances share positions, normals, indices and wheels.
-function recolor(geo,key,tint) {
+export function recolor(geo,key,tint) {
   if(!tint) return geo;
   let cache=variants.get(geo);
   if(!cache) variants.set(geo,cache=new Map());
