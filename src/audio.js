@@ -405,6 +405,11 @@ export const audio = {
       tone(980, t + i * 0.5 + 0.25, 0.25, { type: 'sawtooth', vol: 0.035, to: 620, attack: 0.02 });
     }
   },
+  // полицейская сирена погони: полсекунды воя, громкость по расстоянию
+  wail(k = 1) {
+    if (!ctx || paused || !enabled) return; const t = ctx.currentTime;
+    tone(640, t, .27, { type: 'sawtooth', vol: .034 * k, to: 1180, attack: .02 }); tone(1180, t + .25, .27, { type: 'sawtooth', vol: .034 * k, to: 640, attack: .02 });
+  },
   // свисток инспектора: две трели
   whistle() {
     if (!ctx) return;

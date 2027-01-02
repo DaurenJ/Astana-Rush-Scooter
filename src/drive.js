@@ -58,7 +58,7 @@ export function createDrive(root) {
   const held = {};
   // ---------- скорость: ступени 0…5: двойное нажатие (или свайп вверх) +1, свайп вниз −1; машина сама держит выбранную ----------
   // Сам разгоняется: с PACE0 до PACE1 за RISE секунд (сначала живее, потом всё медленнее)
-  const PACE0 = .68, PACE1 = 1.42, RISE = 110; let pace = PACE0, best = PACE0, born = 0, braking = false;
+  const PACE0 = .68, PACE1 = 1.42, RISE = 110; let pace = PACE0, best = PACE0, born = 0, braking = false, halted = false;
   const TOP = 5, STEP = [0, .3, .58, .84, 1.1, 1.34], FLICK = 20, HOLD = 320, REPEAT = 170;
   let shownArrows = false, shownWay = '', cap = 9, tipT = 0, gear = 2, swipes = 0, still = 0, shown = -1;
   const meter = document.createElement('div'); meter.id = 'gear'; meter.innerHTML = '<div>' + '<i></i>'.repeat(TOP) + '</div><span>0</span><small></small>'; root.appendChild(meter);
@@ -146,7 +146,7 @@ export function createDrive(root) {
     // сама машина не тормозит: только палец на пустом месте (или кнопка, если рулим пальцем)
     // k — доля хода сейчас: затормозил — скорость потеряна, потом набирается заново с того места, где отпустил тормоз
     read(dt, speed, ahead = 99, k = 9) {
-      let stop = !!held.brake; for (const f of fingers.values()) if (f.stop) stop = true;
+      let stop = !!held.brake || halted; for (const f of fingers.values()) if (f.stop) stop = true;
       if (stop !== braking) { braking = stop; meter.classList.toggle('brk', stop); if (stop) feel('slip'); }
       if (cap < 9 && ahead > 9) cap = 9;             // дорога открылась — снова своя скорость
       still = gear ? 0 : still + dt; const v = Math.round(speed * 3.6);
@@ -162,14 +162,14 @@ export function createDrive(root) {
       if (stop) pace = Math.min(pace, k);
       return { dx, brake: stop, target: stop ? 0 : Math.min(cap, STEP[gear] * 1.1), turn: steering() };
     },
-    hold(k, v) { held[k] = v; }, slide(m) { slid += m; },
+    hold(k, v) { held[k] = v; }, halt(v) { halted = v; },      // halt — машину останавливает полиция slide(m) { slid += m; },
     get gear() { return gear; }, set gear(v) { shift(v - gear, false); },
     // догнали машину: держим её скорость, а не долбим бампер; выбранная ступень остаётся
     // сильный удар: разгоняться приходится заново, но не с нуля
     hurt() { pace = Math.min(pace, .5); },
     match(k) { cap = Math.min(cap, Math.max(0, k)); pace = Math.min(pace, Math.max(.3, k)); },
     near(text) { nearBox.textContent = text; nearBox.classList.remove('go'); void nearBox.offsetWidth; nearBox.classList.add('go'); },
-    reset() { gear = 0; shift(2, false); still = 0; cap = 9; tipT = 0; slid = 0; pace = best = PACE0; born = 0; },
+    reset() { gear = 0; shift(2, false); still = 0; cap = 9; tipT = 0; slid = 0; pace = best = PACE0; born = 0; halted = false; },
     show(v) { const p = v && !!ride().road, arrows = p && way === 'arrows'; if (arrows !== shownArrows) { shownArrows = arrows; left.el.classList.toggle('on', arrows); right.el.classList.toggle('on', arrows); if (!arrows) { left.free(); right.free(); } } if (way !== shownWay) { shownWay = way; root.classList.toggle('finger', way === 'finger'); } if (p !== pads) { pads = p; brake.el.classList.toggle('on', p && (!CFG.autoGas || way === 'finger')); root.classList.toggle('autogas', CFG.autoGas); brake.el.firstChild.textContent = t('ТОРМОЗ'); meter.classList.toggle('on', p); if (!p) tip.classList.remove('on'); else { tip.innerHTML = CFG.autoGas ? '<b>↔</b>' + t(way === 'finger' ? 'веди пальцем — руль' : 'стрелки — руль') + (way === 'finger' ? '' : '<br><b>▣</b>' + t('пустое место — тормоз')) : (way === 'finger' ? '<b>↔</b>' + t('веди пальцем — руль') + '<br>' : '') + '<b>⇈</b>' + t('двойное нажатие — быстрее') + '<br><b>↓</b>' + t('свайп вниз — медленнее'); meter.lastChild.textContent = t('км/ч'); } free(); } if (v === on) return; on = v; box.classList.toggle('on', v); root.classList.toggle('driving', v); },
     draw(health) { const h = Math.max(0, Math.round(health)); if (h !== hp) { hp = h; bar.style.transform = `scaleX(${h / 100})`; bar.style.background = h > 55 ? '#43d68c' : h > 28 ? '#ffc22e' : '#ff4d40'; } },
   };

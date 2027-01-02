@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { setBend, bendAt, cutLong } from './bend.js';   // раньше всех материалов
 import { createStreets } from './streets.js';
+import { createChase } from './chase.js';
 import { createParticles } from './particles.js';
 import { createCrashRig } from './crashRig.js';
 import { createPuddles } from './puddles.js';
@@ -340,6 +341,20 @@ const UP = new THREE.Vector3(0, 1, 0);
 // лужи: в дождь на всей дороге, иногда и в сухую погоду после дождя; ?pud=0…1 — для проверки
 let dampness = 0, splashT = 0;
 const particles = createParticles(scene, renderer);
+// погоня: за столкновение с патрулём и за долгую езду по встречке
+const chase = createChase(scene, document.getElementById('game'), {
+  get m() { return ' ' + t('м'); },
+  passed: () => track.passed, close: () => track.close,
+  siren: k => audio.wail(k),
+  start() { audio.wail(1); feel('slip'); if ((tipCount.chase || 0) < 3) tip('chase', t('🚨 Погоня! Обгоняй машины, чтобы оторваться'), 3); else warn(t('🚨 Погоня!')); },
+  ram(hit) { health = Math.max(4, health - 2); crashRig.strike(player.vehicle, hit, true, .3, player.st.x, player.st.distance, speed, perf.level); player.shove(hit, 1.8); collisionFeedback({ kind: 'side', force: .8, shake: .3, buzz: 30 }); },
+  stop() { feel('slip'); },
+  caught() {
+    const fine = Math.min(dv.earned, Math.max(1000, round50(dv.earned * .2))); dv.earned -= fine; updateEarn(true); audio.whistle();
+    warn(fine > 0 ? t('👮 Штраф −{0}', money(fine)) : t('👮 Предупреждение. Езжай аккуратно'));
+  },
+  escape() { const sum = 1500; dv.earned += sum; updateEarn(true); audio.coin(10); warn(t('😎 Оторвался! +{0}', money(sum))); },
+});
 const crashRig = createCrashRig(scene, particles.emit);
 const puddles = createPuddles(scene, world.asphalt);
 const weather = createWeather(scene);
@@ -1484,7 +1499,7 @@ function resetRun() {
   dvHint('');
   inspector.hide(); nextInspector = earlyPatrol ? 25 : rnd(650, 900);
   bully.hide(); nextBully = bullyDemo ? 40 : rnd(380, 520); bullyWins = 0;
-  events.reset(); railway.reset();
+  events.reset(); railway.reset(); chase.reset();
   turns.reset(); hud.turnSign.classList.remove('show');
   clearTimeout(smsTimer);
   hud.sms.classList.remove('show');
@@ -1853,6 +1868,7 @@ function crash(hit,side){
   const R=ride(), st=player.st, light=hit.p.act && hit.p.y1<1.5 && hit.p.y0<=0, hole=hit.type==='hole'||hit.type==='hatch'||hit.type==='trench';
   const closing=Math.max(0,speed-(hit.vs??-(hit.k?hit.k*speed:hit.v||0)));
   if(R.road && !hole)crashRig.strike(player.vehicle,hit,side,side?Math.min(.5,.1+closing*.02):Math.min(1,closing/24)*(light?.35:1),st.x,st.distance,speed,perf.level);
+  if(hit.obj?.userData.model==='police')chase.start('hit');
   const hard=.45+.55*Math.min(1,closing/26), dir=Math.sign(hit.x-st.x)||1;
   // в пробке: задел бок или ткнулся в бампер на малой скорости — царапина, а не авария
   if(hit.crowd && hit.k<0 && (side || closing<5.5)){
@@ -2255,9 +2271,10 @@ function step(real) {
     snowHits:world.snowHitCount,jumping:st.air&&st.vy>0&&!st.dropping,
     sidewalk:!st.air&&!railUntil&&st.laneT>=.98&&(st.lane===2||st.lane===avenue.leftWalk),
     deliveries:dv.count,deliveryGap:(dvPlan[dv.k]??Infinity)-d});
-  vehicleFx(dt,track.obstacles,world.traffic,weather.night,perf.level);
+  vehicleFx(dt,track.obstacles,chase.list.length?world.traffic.concat(chase.list):world.traffic,weather.night,perf.level);
   lighting.contacts(player.st, track.obstacles, curb, perf.level);
   gasView+=((state==='run'?THREE.MathUtils.clamp(ride().road?(gasK-.75)/.75:(gasK-1)/.1*.4,0,1):0)-gasView)*(1-Math.exp(-dt*4));
+  if(state!=='menu'){const held=chase.update(dt,player.st.distance,player.st,speed,track.obstacles,state==='run' && !railUntil);drive.halt(held);if(held || chase.mode==='leave')ghostT=Math.max(ghostT,.4);}
   particles.update(dt,player.st.distance,player.st,speed,track.obstacles,perf.level,state==='run' && !railUntil);
   crashRig.update(dt,player.st.distance,player.st,state==='menu'?100:health,weather.night,perf.level,ride().road && !railUntil);
   skid||=createSkid(scene,particles.emit);skid.update(dt,player.st,speed);
@@ -2468,7 +2485,7 @@ requestAnimationFrame(frame);
 // Диагностические команды только по явной ссылке ?debug=1.
 // Обычная игра предоставляет загрузчику лишь безопасный статус.
 if (debugMode) window.__THREE = THREE;
-window.__game = debugMode ? { streets, get crowd(){return world.crowd;},
+window.__game = debugMode ? { chase, streets, get crowd(){return world.crowd;},
   avenue, deliveryS, landmarks, dv, delivery, inspector, bully, weather, lrt, events, cityHumor, turns, selectRoad, startGame, setPause, audio, camera, scene, renderer,
   get railway() { return railway; }, tazy, lighting, get menuK() { return menuK; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, perf, drive, nudge:(dx)=>input.nudge(dx), get health(){return health;}, get gasK(){return gasK;}, act: (a) => {if(!railInput(a)){
