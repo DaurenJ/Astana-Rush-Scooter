@@ -1245,7 +1245,7 @@ const HIT_NAMES = { car: 'машина', police: 'полицейская маш�
 function causeText() {
   if (endReason === 'time') return th('Доставляй заказы: каждый даёт время');
   if (endReason !== 'crash' || !killer) return '';
-  const p = killer.p || {}, name = HIT_NAMES[killer.type];
+  const p = killer.p || {}, name = HIT_NAMES[killer.obj?.userData.model==='police' ? 'police' : killer.type];
   const how = ride().road ? '← → обойди' : p.y0 > .5 ? '↓ проскользни' : p.block || p.y1 > 1.3 ? '← → обойди' : '↑ перепрыгни';
   return `<b>${th(name || 'препятствие')}</b><em>${th(how)}</em>`;
 }

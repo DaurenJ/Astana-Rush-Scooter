@@ -11,6 +11,7 @@ async function gunzip(data) {
   return gunzipSync(data);
 }
 import { equip } from './vehicleFx.js';
+import { policePaint, lightBar } from './policeLook.js';
 import { skyReflection } from './lighting.js';
 
 // Length, roof height, rear deck length, hood length, front and rear lamp heights.
@@ -123,7 +124,7 @@ export function skyGloss(material) {
 }
 skyGloss(paint);
 const traffic = ['camry','cobalt','k5','sonata','byd','taxi','tucson','cruiser','crossover',
-  'camry','cobalt','taxi','camry','byd','cruiser','sonata','changan','changan','changan'];
+  'camry','cobalt','taxi','camry','byd','cruiser','sonata','changan','changan','police'];
 const bag = [];
 export function nextCar() {
   if(!bag.length) {
@@ -285,18 +286,21 @@ function dropParts(g) {
 }
 
 export function makeFleetCar(key,plain=false) {
+  // патруль — белый K5 в раскраске МВД: именно такие закупают для полиции Астаны
+  const patrol=key==='police', model=key; if(patrol && models.get('k5'))key='k5';
   const asset=models.get(key);
   if(!asset) return null;
   const [len,roof,deck,hood,headY,tailY]=sizes[key];
   const palette=colors[key];
-  const tint=palette && !plain && Math.random()<0.48 ? palette[1+Math.floor(Math.random()*(palette.length-1))] : 0;
+  const tint=patrol && palette ? 0xf3f5f5 : palette && !plain && Math.random()<0.48 ? palette[1+Math.floor(Math.random()*(palette.length-1))] : 0;
   const root=new THREE.Group(), near=asset.scene.clone();
   const body=near.getObjectByName(asset.bodyName);
   // «Седан» игрока (camry без покраски) собирается своим набором — carkit.js
   body.geometry=recolor(plain && key==='camry' ? body.geometry : kitted.get(key)||body.geometry,key,tint);
   if(key==="taxi") taxiLook(body);
+  const livery=patrol && key==='k5' ? policePaint(paint) : null;if(livery)body.material=livery;
   const wheels=near.children.filter(o=>o!==body);
-  const far=distant.has(key)?new THREE.Mesh(recolor(distant.get(key),key,tint),paint):null;
+  const far=distant.has(key)?new THREE.Mesh(recolor(distant.get(key),key,tint),livery||paint):null;
   root.scale.z=asset.scale;
   for(const o of [near,far]) if(o) {
     if (far && o === near) skipHiddenTransforms(o);
@@ -305,10 +309,13 @@ export function makeFleetCar(key,plain=false) {
     root.add(o);
   }
   if(far) far.visible=false;
-  root.userData.model=key;
+  if(livery){
+    const bar=lightBar(), on=Math.random()<.6;bar.position.set(0,1.395,-.28);bar.userData.keep=true;root.add(bar);root.userData.bar=bar;root.userData.siren=on;
+  }
+  root.userData.model=model;
   root.userData.fleet={near,far,wheels,tint};
   const top=[[0,deck,roof>1.7?1.10:1.0],[deck,len-hood,roof],[len-hood,len,roof>1.6?1.08:.91]];
   root.userData.p={len,w:1.82,y0:0,y1:roof,block:true,top};
-  equip(root,len/2,[],wheels[0].position.y,0,.60,headY,tailY,key==='police'?1.62:0);
+  equip(root,len/2,[],wheels[0].position.y,0,.60,headY,tailY,patrol && (!livery || root.userData.siren)?1.53:0);
   return root;
 }

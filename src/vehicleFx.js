@@ -134,7 +134,8 @@ export function createVehicleFx(scene) {
       const side=Math.sin(clock*12)>0?1:-1;
       lamp(side*.32,.68,face,.49,.22,side>0?blue:red);
     }
-    if(fx.beacon && fx.moving) {
+    if(front && obj.userData.bar)obj.userData.bar.userData.flash(clock,fx.beacon>0);
+    if(fx.beacon && (fx.moving || obj.userData.bar)) {
       const side=Math.sin(clock*10)>0?1:-1;
       if(obj.userData.truck==='ambulance'){
         lamp(side*(front?.46:.635),fx.beacon,front?1.16:-2.69,.86,.54,blue);
