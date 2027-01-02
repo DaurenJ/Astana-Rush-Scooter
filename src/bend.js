@@ -5,7 +5,7 @@ import * as THREE from 'three';
 
 // Повороты по кругу: [где начинается, м; сила и сторона (вправо — плюс)]. Сумма сил — ноль, чтобы город не закручивало.
 // Между началами не меньше 650 м: на экране помещается только один поворот.
-export const TURNS = [[600, 1], [1800, -1], [3200, -.8], [4400, .8]], LAP = 5400;
+export const TURNS = [[1500, 1], [4200, -1]], LAP = 5400;      // остальные повороты — развилки (fork.js)
 const L = 170, K = .0055;                                   // длина поворота, м; самая большая кривизна (радиус около 180 м)
 const Q = Math.PI * 2 / L;
 // Float32Array нужен намеренно: three копирует uniform-объекты материалов, а типизированный массив оставляет общим
@@ -13,6 +13,15 @@ export const U = new Float32Array(4);                       // начало по
 // ось и её наклон через u метров от начала поворота: кривизна плавно растёт и плавно спадает, дальше — прямая
 const side = (u) => { const v = Math.max(0, Math.min(L, u)); return .5 * (v * v / 2 + (Math.cos(v * Q) - 1) / Q ** 2) + L / 2 * Math.max(0, u - L); };
 const tilt = (u) => { const v = Math.max(0, Math.min(L, u)); return .5 * (v - Math.sin(v * Q) / Q); };
+
+// ---- развилка: рукав уходит от оси на armX, наклон к ней armTilt (side: 1 — правый, −1 — левый)
+const KF = .0072; export const LIFT = 4096;                 // готовые рукава помечены большой высотой: их вершины уже изогнуты
+export const armX = (s, u) => s * KF * side(u), armTilt = (u) => KF * tilt(u);
+let fork = null, forkPast = 0, lastD = 0; export const CUT = new Float32Array([-1e6, -1e6]);
+export const cutRange = (from, to) => { CUT[0] = from; CUT[1] = to; };
+export function setFork(v) { if (!v) { fork = null; forkPast = 0; } else if (v.done) { forkPast += v.done * KF * L / 2; fork = null; } else fork = v; }
+// улица (асфальт, тротуары, бордюры) на отрезке развилки опускается под землю
+export function street(material) { material.defines = { ...material.defines, STREET: 1 }; return material; }
 
 const f = (x) => x.toFixed(8);
 export const BEND = `float bendS = clamp(-bendW.z, -60.0, 420.0);
@@ -24,16 +33,23 @@ export const BEND = `float bendS = clamp(-bendW.z, -60.0, 420.0);
   C.project_vertex = C.project_vertex.replace(from, `#if defined( BENDY ) && ! defined( NO_BEND )
   vec4 bendW = modelMatrix * mvPosition;
   ${BEND}
-  mvPosition = modelViewMatrix * mvPosition;
-  mvPosition.xyz += viewMatrix[0].xyz * bendX;
+  if (bendW.y > 2048.0) {
+    bendW.y -= ${LIFT}.0; bendW.x -= uBend.z + uBend.w * bendS; mvPosition = viewMatrix * bendW;
+  } else {
+    mvPosition = modelViewMatrix * mvPosition;
+    mvPosition.xyz += viewMatrix[0].xyz * bendX;
+    #ifdef STREET
+    mvPosition.xyz -= viewMatrix[1].xyz * 6.0 * step(uCut.x, bendS) * step(bendS, uCut.y);
+    #endif
+  }
 #else
   ${from}
 #endif`);
   // тени не трогаем: и тень, и то, на что она падает, ищут друг друга в прямом мире
-  const head = '#define BENDY\nuniform vec4 uBend;\n';
+  const head = '#define BENDY\nuniform vec4 uBend;\nuniform vec2 uCut;\n';
   for (const k of ['basic', 'lambert', 'phong', 'standard', 'physical', 'toon', 'matcap', 'points', 'sprite']) {
     const s = THREE.ShaderLib[k]; if (!s) continue;
-    s.uniforms.uBend = { value: U };
+    s.uniforms.uBend = { value: U }; s.uniforms.uCut = { value: CUT };
     if (k === 'sprite') {
       const at = 'gl_Position = projectionMatrix * mvPosition;';
       if (!s.vertexShader.includes(at)) console.warn('bend: sprite changed');
@@ -56,6 +72,12 @@ export function bendAt(s) {
 const OFF = new URLSearchParams(location.search).get('bend') === '0';     // ?bend=0 — прямая дорога, для сравнения
 let past = 0;                                               // на сколько дорога уже повернула до этого поворота
 export function setBend(d, k = 1) {
+  const ran = Math.max(0, Math.min(60, d - lastD)); lastD = d;
+  if (fork && d > fork.at - 150) {
+    const c = OFF ? 0 : KF * fork.side * fork.k, s = fork.at - d; past = lapPast(d);
+    U[0] = s; U[1] = c; U[2] = c * side(-s); U[3] = c * tilt(-s); return;
+  }
+  forkPast *= Math.exp(-ran / 420);                         // небо потихоньку возвращается, чтобы город не закручивало
   d %= LAP; let i = TURNS.findIndex(([at]) => d < at + L + 60), at = TURNS[Math.max(0, i)][0];
   if (i < 0) { i = 0; at += LAP; }                          // последний пройден — впереди первый поворот нового круга
   past = 0; for (let j = 0; j < i; j++) past += TURNS[j][1] * K * L / 2;
@@ -63,7 +85,8 @@ export function setBend(d, k = 1) {
   U[0] = s; U[1] = c; U[2] = c * side(-s); U[3] = c * tilt(-s);
 }
 // Куда сейчас смотрит дорога относительно «прямо», рад: на столько проплывает дальний город
-export const heading = () => OFF ? 0 : -(past + U[3]);
+export const heading = () => OFF ? 0 : -(past + forkPast + U[3]);
+function lapPast(d) { d %= LAP; let p = 0; for (const [at, w] of TURNS) if (d > at + L) p += w * K * L / 2; return p; }
 // Небо и дальний фон не гнём
 export function straight(material) { material.defines = { ...material.defines, NO_BEND: 1 }; return material; }
 

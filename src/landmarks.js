@@ -1284,10 +1284,11 @@ export function createLandmarks(scene) {
   const earlyBridge=new URLSearchParams(location.search).get('bridge')==='1';
   plaza = createPlaza(scene);
   const extras = createCityExtras(scene);        // праздники, паспорт, флажки рекордов
+  let forkAt = null, forkClear = () => false;
   let plan = [], zones = [], planEnd = 0, ring = 0, lrt = [], lrtN = 0;
   shuffle(QUIZ); let quizNext = 0; for (const r of QUIZ.slice(0, 2)) built(r);                             // города идут по очереди, в том числе между забегами
   function reset() {
-    extras.reset();
+    forkAt = null; extras.reset();
     ring = 0; plan = []; zones = []; lrt = []; lrtN = new URLSearchParams(location.search).has('lrt') ? 11 : Math.floor(Math.random()*LRT_STATIONS.length);
     // старт каждый раз новый: случайный берег и случайное первое здание
     if(keruenPreview && !earlyBridge){planZone('bulvar',0,true,[place(baiterek)]);return;}
@@ -1410,8 +1411,15 @@ export function createLandmarks(scene) {
     for (let i = firstAt(lo); i < plan.length && plan[i].s <= hi; i++) if (plan[i].gate) return plan[i].s;
     return null;
   }
+  // развилка (fork.js): дальше неё город не известен, пока игрок не выбрал сторону
+  function forkFree(s) {
+    ensure(s + 400); return !plan.some((it) => it.river ? it.s > s - 300 && it.s < s + 20 : it.gate ? Math.abs(it.s - s) < 170 : it.quiz ? it.quiz.gate > s - 150 && it.quiz.gate < s : it.s > s - 150 && it.s < s && it.s + (objs.get(it.make)?.to ?? 30) > s - 12);
+  }
+  function split(s) { plan = plan.filter((it) => it.s < s && !(it.quiz && it.quiz.gate > s - 150)); zones = zones.filter((z) => z.from < s); lrt = lrt.filter((l) => l.turn.s < s - 60); plan.turns = lrt.map((l) => l.turn); planEnd = s; forkAt = s; }
+  function branch(name, s) { forkAt = null; const i = RING.indexOf(name); ring = i < 0 ? ring : i; planZone(name, s + 90); zones.at(-1).from = s; plan.sort((a, b) => a.s - b.s); }
+  function streetName(s) { for (let i = zones.length - 1; i >= 0; i--) if (s >= zones[i].from) return zones[i].name; return ''; }
   function ensure(d) {
-    while (planEnd < d + 1200) {
+    while (forkAt === null && planEnd < d + 1200) {
       ring = (ring + 1) % RING.length;
       planZone(RING[ring], planEnd);
     }
@@ -1698,6 +1706,7 @@ export function createLandmarks(scene) {
   function clear(side, s, kind, footprint) {
     const from=s+(footprint?.from ?? 0), to=s+(footprint?.to ?? 0);
     const edge=RIVER_HALF+(kind==='building' ? BANK_CLEARANCE : 0);
+    if (forkClear(side, s, kind, from, to)) return true;
     if (extras.clear(side, kind, from, to, plan)) return true;     // праздничная площадка
     // дуга LRT идёт над дорогой и уходит между домами: место под ней свободно
     const bend = kind === 'stop' || kind === 'cross' || kind === 'stroll' ? null : turnNear(s, 90);
@@ -1788,7 +1797,7 @@ export function createLandmarks(scene) {
     }
   }
 
-  return { stationBefore, addStation, update, clear, districtAt, streetAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, guestBetween, dropAt, nearRiver, riverDist, gardenNear, lrtSegments, lrtAt, turnNear, setNight, extras, get plan() { return plan; },
+  return { forkFree, split, branch, streetName, setForkCheck(f) { forkClear = f; }, stationBefore, addStation, update, clear, districtAt, streetAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, guestBetween, dropAt, nearRiver, riverDist, gardenNear, lrtSegments, lrtAt, turnNear, setNight, extras, get plan() { return plan; },
     // один недостроенный город за вызов; false — все готовы
     buildAhead() {
       for (let i = 0; i < QUIZ.length; i++) { const r = QUIZ[(quizNext + i) % QUIZ.length]; if (!objs.has(r.make)) { build(r); return true; } }

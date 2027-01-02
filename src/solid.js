@@ -3,13 +3,13 @@
 import { ride, limits } from './rides.js';
 const GAP = .02, seen = new WeakMap();
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const solid = (o) => o.obj?.userData.vehicle && o.p.block && !o.hurt?.light && o.type !== 'railgate';
+const solid = (o) => !o.away && o.obj?.userData.vehicle && o.p.block && !o.hurt?.light && o.type !== 'railgate';
 // половины кузова с учётом разворота: развёрнутая машина занимает больше места вбок
 function halves(o) {
   const w = o.p.w / 2, l = o.p.len / 2; if (!o.hurt && !o.turn) return [w, l];
   const yaw = o.obj.rotation.y - (o.cross ? Math.PI / 2 : 0), s = Math.abs(Math.sin(yaw)) * .8, c = Math.abs(Math.cos(yaw)); return [Math.max(w, w * c + l * s), Math.max(w, l * c + w * s)];
 }
-const place = (o, d) => { o.obj.position.x = o.x; o.obj.position.z = d - o.s - o.p.len / 2; };
+const place = (o, d) => { o.obj.position.x = o.x + (o.armX || 0); o.obj.position.z = d - o.s - o.p.len / 2; };
 
 // touch(o, rel) — упёрлись носом: rel — скорость той машины
 export function keepApart(st, speed, dt, obstacles, touch) {

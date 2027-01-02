@@ -47,7 +47,7 @@ export function createChase(scene, root, on) {
   // место рядом с игроком: в пределах дороги и без машин вплотную
   function room(s, px, d, obstacles) {
     const at = px + s * SIDE, left = avenue.wide ? avenue.left + 1 : laneX(-1) - .6; if (at < left || at > CFG.roadHalf + 1.3) return 0;
-    let front = 60; for (const o of obstacles) { if (o.hurt || o.type === 'walker' || Math.abs(o.x - at) > o.p.w / 2 + 1) continue; const a = o.s - d; if (a > -o.p.len - 4.5 && a < front) front = a; }
+    let front = 60; for (const o of obstacles) { if (o.hurt || o.away || o.type === 'walker' || Math.abs(o.x - at) > o.p.w / 2 + 1) continue; const a = o.s - d; if (a > -o.p.len - 4.5 && a < front) front = a; }
     return front > 3.5 ? front : 0;
   }
   return {

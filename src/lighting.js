@@ -361,7 +361,7 @@ function makeContacts(scene) {
       // прохожие тоже «стоят» на земле: маленькое круглое пятно, только вблизи
       if(people.has(o.type)) { if(z>-36) add(o.x,Math.max(0,o.obj.position.y),z,0.95,0.95); continue; }
       if(!vehicles.has(o.type)) continue;
-      add(o.x,0,z,o.p.w*1.48,o.p.len*1.23);
+      add(o.x+(o.armX||0),0,z,o.p.w*1.48,o.p.len*1.23);
     }
     uploadInstances(batch);
   };

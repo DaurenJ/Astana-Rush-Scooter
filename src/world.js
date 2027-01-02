@@ -1,3 +1,4 @@
+import { street } from './bend.js';
 import { photo, tile } from './photo.js';
 import { skipHiddenTransforms, uploadInstances } from './perf.js';
 import { createBatcher } from './batcher.js';
@@ -1461,7 +1462,19 @@ export function createWorld(scene) {
   function medianClear(distance){
     return !dividers.some(p=>p.obj.visible && Math.abs(p.obj.position.z+distance)<.95);
   }
-  return { asphalt:[...asphalt.map(o=>o.material),apronMaterial], nearestStop, crowd, paving, syncBatches: batcher.sync, installEngineer, walkers, traffic, roofSource, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween, get snowHitCount(){return snowHits;}, get snowStats(){return {throws:snowThrows,courier:courierThrows,hits:snowHits,active:snowPairs.filter(p=>p.ball.visible||p.phase==='burst').length}} };
+  // из чего собирается развилка (fork.js): те же текстуры, фонари, деревья и дома
+  const samples={road:wideTex,turf,snow:whiteTurf,frontage:frontageSummer,frontageSnow,
+    mast(){const g=streetMast.clone();g.add(streetFlag.clone());return g;},
+    tree(){const g=makeTreeSlot();g.userData.shuffle?.();return g;},
+    depth(b){const q=b.userData.forkBox;return q?q.max.z-q.min.z:12;},
+    houses(bank,n,used,tall=0){
+      const all=[...pools[bank],...buildingProps.map(p=>p.current).filter(b=>b && b!==triumph && b.userData.district===bank)].filter(b=>!used.has(b));
+      for(const b of all)if(!b.userData.forkBox){const q=b.rotation.y,x=b.scale.x,p=b.position.clone(),h=b.parent;b.removeFromParent();b.rotation.y=0;b.scale.x=1;b.position.set(0,0,0);b.updateMatrixWorld(true);b.userData.forkBox=new THREE.Box3().setFromObject(b);b.rotation.y=q;b.scale.x=x;b.position.copy(p);h?.add(b);}
+      const list=all.filter(b=>!tall||b.userData.forkBox.max.y>tall).sort(()=>Math.random()-.5);
+      const out=(list.length?list:all).slice(0,n);for(const b of out)used.add(b);return out;
+    }};
+  for(const o of [...wideParts,...frontage,litterPlane,...drifts,...flexible.map(f=>f.obj)])street(o.material);
+  return { samples, asphalt:[...asphalt.map(o=>o.material),apronMaterial], nearestStop, crowd, paving, syncBatches: batcher.sync, installEngineer, walkers, traffic, roofSource, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween, get snowHitCount(){return snowHits;}, get snowStats(){return {throws:snowThrows,courier:courierThrows,hits:snowHits,active:snowPairs.filter(p=>p.ball.visible||p.phase==='burst').length}} };
 }
 
 

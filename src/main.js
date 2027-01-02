@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { setBend, bendAt, cutLong } from './bend.js';   // раньше всех материалов
 import { createStreets } from './streets.js';
 import { createChase } from './chase.js';
+import { createFork } from './fork.js';
 import { keepApart } from './solid.js';
 import { createParticles } from './particles.js';
 import { createCrashRig } from './crashRig.js';
@@ -265,6 +266,9 @@ const clearZones = (side, s, kind, footprint) =>
 world.paving.reset((s) => avenue.park ? 'park' : avenue.yard ? 'yard' : avenue.wide ? 'wide' : landmarks.streetAt(s));
 world.refresh(0, clearZones, landmarks.districtAt);
 const track = createTrack(scene);
+// развилки: на машине проспект время от времени раздваивается
+const fork = createFork(scene, document.getElementById('game'), { world, landmarks, audio, feel });
+landmarks.setForkCheck(fork.clearAt); track.setFork(fork); world.asphalt.push(...fork.asphalt);
 track.setLrtCheck(s=>landmarks.lrtAt(s),stationExit,s=>lrt.prepare(s));
 track.setGateCheck(landmarks.gateBetween);
 track.setStopsCheck((a, b) => world.stopsBetween(a, b));
@@ -377,7 +381,7 @@ let period = periods.includes(fixedLight) ? fixedLight : 'day';
 weather.onChange((on, night, rain) => {
   const fogC = lighting.set(on, night, period);
   world.setRain?.(rain); streets.setRain(rain); puddles.set(on ? 0 : rain ? 1 : dampness, rain, night); particles.set({ rain, night, period, season: weather.season, winter: on });
-  world.setWinter(on);
+  world.setWinter(on); fork.setSeason(on);
   setTreesWinter(on, weather.season);
   player.setSeason(weather.season);
   setLandmarksWinter(on);
@@ -597,7 +601,7 @@ function beginRun() {
   if (state !== 'menu') return;
   audio.unlock(); audio.click(); audio.music('run');
   selectRoad(0,randomRoad(true));
-  state = 'run'; runT = 0;
+  state = 'run'; runT = 0; fork.reset(!!ride().road);
   setCalm(rookie.runs === 0 && !fixedStopDemo);
   telegram?.setPlaying(true);
   railway.reset(); newRunProgress();
@@ -1498,7 +1502,7 @@ function resetRun() {
   track.reset();
   landmarks.reset();                          // новый забег — новый порядок районов
   dvPlan.length = 0;
-  streets.reset(); world.refresh(0);
+  fork.reset(!!ride().road); streets.reset(); world.refresh(0);
   input.clear();
   state = 'run'; deadT = 0; runT = 0; speed = CFG.speedStart;
   gasK = ride().road ? .55 : .9; nearSeen=nearRow=paidHundred=0; drive.reset(); health = 100; camYaw = 0;  skid?.reset(); particles.clear(); crashRig.repair(); player.vehicle?.userData.rig?.reset();
@@ -2136,6 +2140,7 @@ function step(real) {
   }
   track.intent = state==='run' && pedals ? pedals.turn || (Math.abs(player.st.vx||0)>1.2 ? Math.sign(player.st.vx) : 0) : 0;
   track.cruise = state === 'run' ? cruise : 0;
+  if (state === 'run') fork.update(dt, player.st.distance, player.st.x, pedals ? pedals.turn || 0 : 0, false);
   track.update(dt, player.st.distance, speed, state === 'run', dv.slow, player.st.x,perf.traffic,weather.blizzard);
 
   if(state==='run'){
@@ -2516,7 +2521,7 @@ window.__game = debugMode ? { chase, streets, get crowd(){return world.crowd;},
   get snowballs(){return world.snowStats;},
   god: false,
   warm() { (warmer ||= createWarmer(renderer, scene, camera, landmarks, track.stock)).all(); }, warmTick() { warmer?.tick('run', player.st.distance); },
-  sprint: (t) => startSprint(t), slowTime, notices, revive, get reviveCost(){return reviveCost;}, get ghost(){return ghostT;},
+  fork, sprint: (t) => startSprint(t), slowTime, notices, revive, get reviveCost(){return reviveCost;}, get ghost(){return ghostT;},
   sim(sec, dt = 1 / 60, draw = false) { for (let t = 0; t < sec; t += dt) step(dt); if (draw) drawScene(); },
 } : Object.freeze({
   get state(){return state;},
