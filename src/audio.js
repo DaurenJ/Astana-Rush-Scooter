@@ -205,7 +205,7 @@ function loopClip(name) {
   s.connect(g); g.connect(sfxBus); s.start(0, T);
   return { s, g };
 }
-let chase = null, motor = null;
+let chase = null, motor = null, hall = null, hallK = 0;
 function motorSet(name, on, k = 0) {
   if (motor && (!on || motor.name !== name)) { const m = motor; motor = null; m.g.gain.setTargetAtTime(0, ctx.currentTime, .08); m.s.onended = () => { m.s.disconnect(); m.g.disconnect(); }; m.s.stop(ctx.currentTime + .45); }
   if (!on || !clips[name]) return;
@@ -252,6 +252,7 @@ export const audio = {
       master.gain.value = enabled ? 0.9 : 0;
       sfxBus = ctx.createGain(); sfxBus.gain.value = 0.8;
       sfxBus.connect(master);
+      hall = null; if (hallK) this.tunnel(hallK);
       master.connect(comp); comp.connect(ctx.destination);
       loadCarPass(); loadClips();
     }
@@ -262,6 +263,17 @@ export const audio = {
     enabled = on;
     try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* */ }
     if (master) master.gain.setTargetAtTime(on ? 0.9 : 0, ctx.currentTime, 0.05);
+  },
+
+  // туннель: гулкое эхо от всех звуков дороги
+  tunnel(k) {
+    hallK = k; if (!ctx || !sfxBus) return;
+    if (!hall) {
+      if (!k) return; const n = ctx.sampleRate * 1.5 | 0, buf = ctx.createBuffer(2, n, ctx.sampleRate), c = ctx.createConvolver(), g = ctx.createGain(), low = ctx.createBiquadFilter();
+      for (let ch = 0; ch < 2; ch++) { const a = buf.getChannelData(ch); for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2.6; }
+      c.buffer = buf; low.type = 'lowpass'; low.frequency.value = 2600; g.gain.value = 0; sfxBus.connect(c); c.connect(low); low.connect(g); g.connect(master); hall = g;
+    }
+    hall.gain.setTargetAtTime(k * .55, ctx.currentTime, .12);
   },
 
   // Reserved lifecycle hook for a future user-supplied soundtrack.

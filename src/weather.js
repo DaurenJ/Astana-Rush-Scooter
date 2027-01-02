@@ -191,6 +191,7 @@ export function createWeather(scene) {
     get blizzard() { return storm.k; },
     get night() { return night; },
     // кто перекрашивается зимой/ночью: hooks(winter, night)
+    roof(on) { if (wet) rain.visible = splashes.visible = !on; },                 // в туннеле дождя нет
     onChange(fn) { hooks.push(fn); },
     set(v, n = night, rainOn=false, season='summer') {
       endStorm(); storm.wait=param('buran')?2:rnd(35,65);

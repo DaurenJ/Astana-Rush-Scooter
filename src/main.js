@@ -39,7 +39,7 @@ import { createCityHumor, createStreetTalk } from './cityHumor.js';
 import { createTurns } from './turns.js';
 import { setTreesWinter, setTreeModels, setTreeBillboards, updateTreeBillboards, setMeshyTrees } from './trees.js';
 import { setCityNight, setCityModels } from './city.js';
-import { setVehiclesNight, setCarModels, setCarArt, setWorkerModel, makeSiteEngineer, setWorkProps } from './props.js';
+import { setVehiclesNight, tunnelLights, setCarModels, setCarArt, setWorkerModel, makeSiteEngineer, setWorkProps } from './props.js';
 import { loadCarSprites, updateCarSprites } from './carsprites.js';
 import { createRunFx } from './runFx.js';
 import { createEnergyFx } from './energy.js';
@@ -248,7 +248,7 @@ const nearShop = (s) => deliveryNear(s, 9, 9);
 let turns = null, eventsRef = null, railway = null;
 // боковые улицы: место свободно, если рядом нет остановки, достопримечательности, прилавка и праздника
 let wildAt = () => false;                 // заполнит развилка: где город кончился
-const streets = createStreets(scene, { gone: (S) => wildAt(S + 20), free: (side, S) => Math.abs(S - world.nearestStop(side, S)) > 38 && !(side > 0 && Math.abs(S - 270) < 48)
+const streets = createStreets(scene, { gone: (S) => wildAt(S), free: (side, S) => Math.abs(S - world.nearestStop(side, S)) > 38 && !(side > 0 && Math.abs(S - 270) < 48)
   && !deliveryNear(S, 20, 20) && ![-16, -8, 0, 8, 16].some((o) => landmarks.clear(side, S + o, 'building', { from: -4, to: 4 }) || landmarks.clear(side, S + o, 'tree') || landmarks.clear(side, S + o, 'lamp') || landmarks.clear(side, S + o, 'stroll') || eventsRef?.clearAt(side, S + o, 'tree')) });
 world.crowd.street = (side, s, pad) => streets.near(side, s, pad);
 const clearZones = (side, s, kind, footprint) =>
@@ -269,7 +269,7 @@ world.refresh(0, clearZones, landmarks.districtAt);
 const track = createTrack(scene);
 // развилки: на машине проспект время от времени раздваивается
 const fork = createFork(scene, document.getElementById('game'), { world, landmarks, audio, feel, lighting });
-wildAt = fork.wild; landmarks.setForkCheck(fork.clearAt); track.setFork(fork); world.asphalt.push(...fork.asphalt);
+wildAt = fork.gone; fork.free = (s) => !railway?.near(s, 120, 260); landmarks.setForkCheck(fork.clearAt); track.setFork(fork); world.asphalt.push(...fork.asphalt);
 track.setLrtCheck(s=>landmarks.lrtAt(s),stationExit,s=>lrt.prepare(s));
 track.setGateCheck(landmarks.gateBetween);
 track.setStopsCheck((a, b) => world.stopsBetween(a, b));
@@ -1634,6 +1634,7 @@ function updateCamera(dt) {
   const onRoof = Math.min(1, camGround / 3);
   camY += (CFG.camHeight + rideView * .35 + camGround + jumpY * (0.3 + 0.52 * camFly) + onRoof * 0.8 - camY) * (1 - Math.exp(-dt * (6 + 8 * camFly)));
   rideView += ((ride().road ? 1 : 0) - rideView) * (1 - Math.exp(-dt * 5));
+  if(inTunnel>0)camY=Math.min(camY,5.9+4*(1-inTunnel));
   if(railUntil)camY=Math.min(camY,lrt.ceiling(player.st.distance));
   else if(avenue.classic && !railGrace){const q=landmarks.turnNear(player.st.distance,46);if(q)camY=Math.min(camY,6.3+6*THREE.MathUtils.smoothstep(Math.abs(q.s+20-player.st.distance),24,46));}   // под дугой LRT
   const sh = corner.reduced.matches ? 0 : shake * shake * 0.35;
@@ -2051,7 +2052,7 @@ function step(real) {
   const rightEdge=CFG.roadHalf+bayOffset(1,player.st.distance);
   const leftEdge=avenue.classic?-CFG.roadHalf-CFG.median-CFG.farRoad:avenue.wide?avenue.left:avenue.yardLeft;
   const medianY=avenue.classic ? medianHeight(xStreet) : 0;
-  const offroad=fork.wild(player.st.distance);      // в степи ни бордюра, ни тротуара
+  const offroad=fork.flat(player.st.distance);      // в степи ни бордюра, ни тротуара
   const curb=offroad?0:CFG.curbHeight*THREE.MathUtils.smoothstep(Math.max(xStreet-rightEdge,leftEdge-bayOffset(-1,player.st.distance)-xStreet),-.48,.48);
   // одним бортом на бордюре машина кренится
   {const lean=e=>Math.max(0,1-(e/1.05)**2);player.st.kerb=ride().road && !offroad?lean(xStreet-rightEdge)-(avenue.classic?0:lean(leftEdge-bayOffset(-1,player.st.distance)-xStreet)):0;}
@@ -2094,10 +2095,10 @@ function step(real) {
   updateInspector(dt);
   updateBully(dt);
   const wasBlowing = weather.blizzard > 0;
-  weather.update(dt, speed, player.st.x,perf.level);
+  weather.update(dt, speed, player.st.x,perf.level); weather.roof(inTunnel > .5); if (inTunnel > .5) placeLabel = null;
   const blowing = weather.blizzard > 0;
   if (blowing && !wasBlowing && state === 'run') audio.blizzard();
-  courierLight.intensity=courierBase+world.syncStreetLights(player.st.x,perf.level)*3.2;
+  courierLight.intensity=Math.max(courierBase,inTunnel*5)+world.syncStreetLights(player.st.x,perf.level)*3.2;
   if (courierLight.intensity) courierLight.position.set(player.st.x + 0.8, player.st.y + 2.6, 2.2);
   {
     const tr = turns.update(dt, { d: player.st.distance, state, lane: player.st.lane });
@@ -2113,7 +2114,7 @@ function step(real) {
   }
   {
     const d = player.st.distance;
-    const calm = !fork.wild(d + 130) && !blowing && !railway.near(d, 230, 25) && dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
+    const calm = !fork.wild(d + 130) && !fork.tunnel.covers(d, 240, 10) && !blowing && !railway.near(d, 230, 25) && dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
     shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: !blowing && !railway.cur && avenue.classic && (!track.works || d > track.works.to) && !deliveryNear(d, 390, 30), canPush: !blowing && (!avenue.classic || player.st.lane>=-1) && !railUntil && !railGrace && dv.phase === 'idle' && !tut.active && ghostT<=0 && player.st.laneT===1 && player.st.slideT<=0 && player.st.stumbleT<=0 }));
     // час пик: предупреждение перед пробкой
     const jam = track.jam;
@@ -2143,6 +2144,8 @@ function step(real) {
   track.intent = state==='run' && pedals ? pedals.turn || (Math.abs(player.st.vx||0)>1.2 ? Math.sign(player.st.vx) : 0) : 0;
   track.cruise = state === 'run' ? cruise : 0;
   if (state === 'run' && fork.update(dt, player.st.distance, player.st.x, pedals ? pedals.turn || 0 : 0, false)) { health = Math.min(100, health + 40); audio.coin(8); warn(t('⛽ Заправка! Ремонт +40%')); }
+  inTunnel = fork.tunnel.update(dt, player.st, pedals ? pedals.turn || 0 : 0);
+  if ((inTunnel > .2) !== tunnelLit) { tunnelLit = inTunnel > .2; tunnelLights(tunnelLit); }
   track.update(dt, player.st.distance, speed, state === 'run', dv.slow, player.st.x,perf.traffic,weather.blizzard);
 
   if(state==='run'){
@@ -2304,7 +2307,7 @@ function step(real) {
   crashRig.update(dt,player.st.distance,player.st,state==='menu'?100:health,weather.night,perf.level,ride().road && !railUntil);
   skid||=createSkid(scene,particles.emit);skid.update(dt,player.st,speed);
   if(state==='run'){
-    const ps=player.st, lane=ps.lane, kerb=l=>!fork.wild(ps.distance) && (l===WALK||l===avenue.leftWalk);
+    const ps=player.st, lane=ps.lane, kerb=l=>!fork.flat(ps.distance) && (l===WALK||l===avenue.leftWalk);
     if(feltLane!==null && feltLane!==lane && !ps.air && !railUntil){const step=kerb(lane)!==kerb(feltLane);feel(step?'curb':'line');if(step && ride().road){landingDip=.09;audio.impact('side',.22,false);}}
     feltLane=lane;
     if(track.takeFright())audio.horn(false);
@@ -2328,7 +2331,7 @@ function step(real) {
   updateCarSprites(camera);
 }
 let rebound=null;
-let lastHit = null, placeLabel = null, shownLabel = null;
+let lastHit = null, inTunnel = 0, tunnelLit = false, placeLabel = null, shownLabel = null;
 let lastTick = -1, coinStreak = 0, lastCoin = 0;
 
 // шаги в такт бегу/шагу, приземления, сигналы встречных машин, темп музыки

@@ -133,7 +133,7 @@ export function createSteppe(scene, { world, lighting }) {
   function build() {
     if (things) return;
     // [что, сколько метров от начала трассы или (−) до конца]
-    things = [[limit(true), 24], [guide([['Теміртау', '170'], ['Қарағанды', '205'], ['Алматы', '1215']], '#16713c', 2.4), 95], [turbines(), 250], [station('DALA OIL', 0x0f8f6e), 250, 'fuel'], [camp(), 430], [truckStop(), 560], [turbines(), 760], [guide([['Астана', '5']], '#0b57a4', 1.3), -310], [limit(false), -215]].map(([obj, at, kind]) => { obj.visible = false; root.add(obj); return { obj, at, kind }; });
+    things = [[limit(true), 24], [guide([['Теміртау', '170'], ['Қарағанды', '205'], ['Алматы', '1215']], '#16713c', 2.4), 95], [turbines(), 250], [station('DALA OIL', 0x0f8f6e), 250, 'fuel'], [camp(), 345], [truckStop(), 430], [turbines(), 760], [guide([['Астана', '5']], '#0b57a4', 1.3), -310], [limit(false), -215]].map(([obj, at, kind]) => { obj.visible = false; root.add(obj); return { obj, at, kind }; });
   }
   return {
     build, root, get tone() { return tone; },
@@ -145,7 +145,7 @@ export function createSteppe(scene, { world, lighting }) {
       if (lawn) { const c = lawn.material.color; if (tone > 0 || last) { base.copy(world.lawnTone()); dry.copy(base); if (!winter) dry.setRGB(...world.dryTone); c.copy(base).lerp(dry, tone); last = tone; } }
       root.visible = !!leg && d > leg.from - 260; if (!leg) { WILD[0] = 1e6; WILD[1] = -1e6; return false; }
       WILD[0] = leg.from - d; WILD[1] = Math.min(1e6, leg.to - d); if (!root.visible) return false;
-      { const a = leg.from + 250 - d, b = leg.from + 560 - d; PADS[0] = a - 27; PADS[1] = a + 27; PADS[2] = b - 33; PADS[3] = b + 33; }
+      { const a = leg.from + 250 - d, b = leg.from + 430 - d; PADS[0] = a - 27; PADS[1] = a + 27; PADS[2] = b - 33; PADS[3] = b + 33; }
       const first = Math.floor((d - 20) / TILE); for (let i = 0; i < TILES; i++) { const k = first + i; tiles[((k % TILES) + TILES) % TILES].position.z = d - k * TILE; }
       hills.rotation.y = -heading() * .9; const haze = scene.fog.color; hillM.forEach((m, i) => { m.color.copy(m.userData.hex); if (winter) m.color.setRGB(.86, .9, .95); m.color.multiplyScalar(night ? .1 : 1).lerp(haze, i ? .42 : .7); }); hills.visible = tone > .02; hills.position.y = -40 * (1 - tone);
       turbineM.color.setHex(0xffffff).lerp(haze, .35); for (const o of blades) o.rotation.z -= dt * .9;

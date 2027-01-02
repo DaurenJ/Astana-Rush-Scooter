@@ -24,6 +24,10 @@ export function setFork(v) { if (!v) { fork = null; forkPast = 0; } else if (v.d
 // за городом (steppe.js): CITY — тротуары и бордюры, их в степи нет; WILD — обочины и ковыль, их нет в городе
 export const WILD = new Float32Array([1e6, -1e6]);
 export const PADS = new Float32Array([1e6, 1e6, 1e6, 1e6]);   // площадки справа от трассы: [от, до] × 2, на них трава не растёт
+// туннель (tunnel.js): [начало, конец, есть ли дневной свет у порталов, добавка света ночью] и [левая стена, правая, потолок]
+export const TUN = new Float32Array([1e6, -1e6, 1, 1]), TUNX = new Float32Array([0, 0, 0]);
+export const tunnelWall = (material) => { material.defines = { ...material.defines, TUNWALL: 1 }; return material; };
+export const tunnelLamp = (material) => { material.defines = { ...material.defines, TUNLAMP: 1 }; return material; };
 export const cityOnly = (material) => { material.defines = { ...material.defines, CITY: 1 }; return material; };
 export const wildOnly = (material) => { material.defines = { ...material.defines, WILD: 1 }; return material; };
 export function street(material) { material.defines = { ...material.defines, STREET: 1 }; return material; }
@@ -38,6 +42,7 @@ export const BEND = `float bendS = clamp(-bendW.z, -60.0, 420.0);
   C.project_vertex = C.project_vertex.replace(from, `#if defined( BENDY ) && ! defined( NO_BEND )
   vec4 bendW = modelMatrix * mvPosition;
   ${BEND}
+  vTun = vec3(bendW.xy, -bendW.z);
   if (bendW.y > 2048.0) {
     bendW.y -= ${LIFT}.0; bendW.x -= uBend.z + uBend.w * bendS; mvPosition = viewMatrix * bendW;
   } else {
@@ -47,26 +52,45 @@ export const BEND = `float bendS = clamp(-bendW.z, -60.0, 420.0);
     mvPosition.xyz -= viewMatrix[1].xyz * 6.0 * step(uCut.x, bendS) * step(bendS, uCut.y);
     #endif
     #if defined( CITY ) || defined( WILD )
+    float tunK = step(uTun.x + .5, bendS) * step(bendS, uTun.y - .5);
     float wildK = step(uWild.x, bendS) * step(bendS, uWild.y);
     #ifdef WILD
     wildK = 1.0 - wildK;
     if (bendW.x > 3.6 && (bendS > uPads.x && bendS < uPads.y || bendS > uPads.z && bendS < uPads.w)) wildK = 1.0;
     #endif
+    if (abs(bendW.x + 4.9) < 13.0) wildK = max(wildK, tunK);
     mvPosition.xyz -= viewMatrix[1].xyz * 14.0 * wildK;
     #endif
   }
 #else
+  #ifdef BENDY
+  vTun = vec3(0.0, 99.0, 0.0);
+  #endif
   ${from}
 #endif`);
   // тени не трогаем: и тень, и то, на что она падает, ищут друг друга в прямом мире
-  const head = '#define BENDY\nuniform vec4 uBend;\nuniform vec2 uCut, uWild;\nuniform vec4 uPads;\n';
+  const head = '#define BENDY\nuniform vec4 uBend;\nuniform vec2 uCut, uWild;\nuniform vec4 uPads, uTun;\nvarying vec3 vTun;\n';
+  const fhead = '#define BENDY_F\nuniform vec4 uTun;\nuniform vec3 uTunX;\nvarying vec3 vTun;\n';
+  // внутри туннеля: полумрак, полосы света от ламп, у порталов — дневной свет
+  C.fog_fragment += `
+#if defined( BENDY_F ) && ! defined( TUNLAMP )
+  if (vTun.z > uTun.x && vTun.z < uTun.y && vTun.x > uTunX.x && vTun.x < uTunX.y && vTun.y < uTunX.z) {
+    float tunIn = min(vTun.z - uTun.x, uTun.y - vTun.z), tunDay = exp(-tunIn / mix(2.2, 7.0, uTun.z));
+    vec3 tunLit = vec3(1.0, .88, .70) * (.62 + .17 * cos((vTun.z - uTun.x - 4.0) * .3926991));
+    #ifndef TUNWALL
+    tunLit *= uTun.w;
+    #endif
+    gl_FragColor.rgb *= mix(tunLit, vec3(1.0), tunDay);
+  }
+#endif`;
   for (const k of ['basic', 'lambert', 'phong', 'standard', 'physical', 'toon', 'matcap', 'points', 'sprite']) {
     const s = THREE.ShaderLib[k]; if (!s) continue;
-    s.uniforms.uBend = { value: U }; s.uniforms.uCut = { value: CUT }; s.uniforms.uWild = { value: WILD }; s.uniforms.uPads = { value: PADS };
+    s.uniforms.uBend = { value: U }; s.uniforms.uCut = { value: CUT }; s.uniforms.uWild = { value: WILD }; s.uniforms.uPads = { value: PADS }; s.uniforms.uTun = { value: TUN }; s.uniforms.uTunX = { value: TUNX };
+    if (!s.fragmentShader.includes('#include <fog_fragment>')) console.warn('bend: no fog chunk in', k); s.fragmentShader = fhead + s.fragmentShader;
     if (k === 'sprite') {
       const at = 'gl_Position = projectionMatrix * mvPosition;';
       if (!s.vertexShader.includes(at)) console.warn('bend: sprite changed');
-      s.vertexShader = head + s.vertexShader.replace(at, `#ifndef NO_BEND\n  vec4 bendW = modelMatrix[3];\n  ${BEND}\n  mvPosition.xyz += viewMatrix[0].xyz * bendX;\n#endif\n  ${at}`);
+      s.vertexShader = head + s.vertexShader.replace(at, `vTun = vec3(0.0, 99.0, 0.0);\n#ifndef NO_BEND\n  vec4 bendW = modelMatrix[3];\n  ${BEND}\n  vTun = vec3(bendW.xy, -bendW.z);\n  mvPosition.xyz += viewMatrix[0].xyz * bendX;\n#endif\n  ${at}`);
     } else s.vertexShader = head + s.vertexShader;
   }
   // отсечение: то, что на экране сдвинуто, нужно проверять на сдвинутом месте

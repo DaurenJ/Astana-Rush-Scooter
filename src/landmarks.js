@@ -1415,6 +1415,10 @@ export function createLandmarks(scene) {
   function forkFree(s) {
     ensure(s + 400); return !plan.some((it) => it.river ? it.s > s - 300 && it.s < s + 20 : it.gate ? Math.abs(it.s - s) < 170 : it.quiz ? it.quiz.gate > s - 150 && it.quiz.gate < s : it.s > s - 150 && it.s < s && it.s + (objs.get(it.make)?.to ?? 30) > s - 12);
   }
+  // туннель от a до b: без мостов, арок и без здания поперёк въезда
+  function tunnelFree(a, b) {
+    ensure(b + 60); return !plan.some((it) => it.river ? it.s > a - 200 && it.s < b + 30 : it.gate ? it.s > a - 90 && it.s < b + 40 : it.quiz ? it.quiz.gate > a - 90 && it.quiz.gate < b + 30 : it.s < a + 16 && it.s + (objs.get(it.make)?.to ?? 30) > a - 10);
+  }
   function split(s) { plan = plan.filter((it) => it.s < s && !(it.quiz && it.quiz.gate > s - 150)); zones = zones.filter((z) => z.from < s); lrt = lrt.filter((l) => l.turn.s < s - 60); plan.turns = lrt.map((l) => l.turn); planEnd = s; forkAt = s; }
   function branch(name, s) { forkAt = null; const i = RING.indexOf(name); ring = i < 0 ? ring : i; if (name === 'steppe') { zones.push({ from: s, to: 1e9, district: 'left', name }); planEnd = 1e9; return; } planZone(name, s + 90); zones.at(-1).from = s; plan.sort((a, b) => a.s - b.s); }
   function streetName(s) { for (let i = zones.length - 1; i >= 0; i--) if (s >= zones[i].from) return zones[i].name; return ''; }
@@ -1797,7 +1801,7 @@ export function createLandmarks(scene) {
     }
   }
 
-  return { forkFree, split, branch, streetName, setForkCheck(f) { forkClear = f; }, stationBefore, addStation, update, clear, districtAt, streetAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, guestBetween, dropAt, nearRiver, riverDist, gardenNear, lrtSegments, lrtAt, turnNear, setNight, extras, get plan() { return plan; },
+  return { forkFree, tunnelFree, split, branch, streetName, setForkCheck(f) { forkClear = f; }, stationBefore, addStation, update, clear, districtAt, streetAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, guestBetween, dropAt, nearRiver, riverDist, gardenNear, lrtSegments, lrtAt, turnNear, setNight, extras, get plan() { return plan; },
     // один недостроенный город за вызов; false — все готовы
     buildAhead() {
       for (let i = 0; i < QUIZ.length; i++) { const r = QUIZ[(quizNext + i) % QUIZ.length]; if (!objs.has(r.make)) { build(r); return true; } }

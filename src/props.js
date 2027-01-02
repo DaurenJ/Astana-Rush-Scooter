@@ -77,7 +77,11 @@ const rim = () => mat('rim', { color: 0xb9bec6, roughness: 0.4, metalness: 0.6 }
 const headl = () => mat('headl', { color: 0xfffbe6, emissive: 0xfff2c4, emissiveIntensity: 0.8 });
 const taill = () => mat('taill', { color: 0xc81e1e, emissive: 0xff2a2a, emissiveIntensity: 0.6 });
 // ночью фары и стоп-сигналы горят ярче
+// в туннеле днём у всех включены фары и габариты
+let darkOut = false;
+export function tunnelLights(on) { const v = on || darkOut; headl().emissiveIntensity = v ? 3 : .8; taill().emissiveIntensity = v ? 1.6 : .6; }
 export function setVehiclesNight(on,period='day') {
+  darkOut=!!on;
   glassPeriod=on?'night':period;
   reflectSky();
   glass().color.set(on?0x253452:period==='sunset'||period==='dawn'?0x987d77:0x517792);
