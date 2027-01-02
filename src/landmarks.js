@@ -1416,7 +1416,7 @@ export function createLandmarks(scene) {
     ensure(s + 400); return !plan.some((it) => it.river ? it.s > s - 300 && it.s < s + 20 : it.gate ? Math.abs(it.s - s) < 170 : it.quiz ? it.quiz.gate > s - 150 && it.quiz.gate < s : it.s > s - 150 && it.s < s && it.s + (objs.get(it.make)?.to ?? 30) > s - 12);
   }
   function split(s) { plan = plan.filter((it) => it.s < s && !(it.quiz && it.quiz.gate > s - 150)); zones = zones.filter((z) => z.from < s); lrt = lrt.filter((l) => l.turn.s < s - 60); plan.turns = lrt.map((l) => l.turn); planEnd = s; forkAt = s; }
-  function branch(name, s) { forkAt = null; const i = RING.indexOf(name); ring = i < 0 ? ring : i; planZone(name, s + 90); zones.at(-1).from = s; plan.sort((a, b) => a.s - b.s); }
+  function branch(name, s) { forkAt = null; const i = RING.indexOf(name); ring = i < 0 ? ring : i; if (name === 'steppe') { zones.push({ from: s, to: 1e9, district: 'left', name }); planEnd = 1e9; return; } planZone(name, s + 90); zones.at(-1).from = s; plan.sort((a, b) => a.s - b.s); }
   function streetName(s) { for (let i = zones.length - 1; i >= 0; i--) if (s >= zones[i].from) return zones[i].name; return ''; }
   function ensure(d) {
     while (forkAt === null && planEnd < d + 1200) {

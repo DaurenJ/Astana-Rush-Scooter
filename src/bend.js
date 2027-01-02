@@ -21,6 +21,11 @@ let fork = null, forkPast = 0, lastD = 0; export const CUT = new Float32Array([-
 export const cutRange = (from, to) => { CUT[0] = from; CUT[1] = to; };
 export function setFork(v) { if (!v) { fork = null; forkPast = 0; } else if (v.done) { forkPast += v.done * KF * L / 2; fork = null; } else fork = v; }
 // улица (асфальт, тротуары, бордюры) на отрезке развилки опускается под землю
+// за городом (steppe.js): CITY — тротуары и бордюры, их в степи нет; WILD — обочины и ковыль, их нет в городе
+export const WILD = new Float32Array([1e6, -1e6]);
+export const PADS = new Float32Array([1e6, 1e6, 1e6, 1e6]);   // площадки справа от трассы: [от, до] × 2, на них трава не растёт
+export const cityOnly = (material) => { material.defines = { ...material.defines, CITY: 1 }; return material; };
+export const wildOnly = (material) => { material.defines = { ...material.defines, WILD: 1 }; return material; };
 export function street(material) { material.defines = { ...material.defines, STREET: 1 }; return material; }
 
 const f = (x) => x.toFixed(8);
@@ -41,15 +46,23 @@ export const BEND = `float bendS = clamp(-bendW.z, -60.0, 420.0);
     #ifdef STREET
     mvPosition.xyz -= viewMatrix[1].xyz * 6.0 * step(uCut.x, bendS) * step(bendS, uCut.y);
     #endif
+    #if defined( CITY ) || defined( WILD )
+    float wildK = step(uWild.x, bendS) * step(bendS, uWild.y);
+    #ifdef WILD
+    wildK = 1.0 - wildK;
+    if (bendW.x > 3.6 && (bendS > uPads.x && bendS < uPads.y || bendS > uPads.z && bendS < uPads.w)) wildK = 1.0;
+    #endif
+    mvPosition.xyz -= viewMatrix[1].xyz * 14.0 * wildK;
+    #endif
   }
 #else
   ${from}
 #endif`);
   // тени не трогаем: и тень, и то, на что она падает, ищут друг друга в прямом мире
-  const head = '#define BENDY\nuniform vec4 uBend;\nuniform vec2 uCut;\n';
+  const head = '#define BENDY\nuniform vec4 uBend;\nuniform vec2 uCut, uWild;\nuniform vec4 uPads;\n';
   for (const k of ['basic', 'lambert', 'phong', 'standard', 'physical', 'toon', 'matcap', 'points', 'sprite']) {
     const s = THREE.ShaderLib[k]; if (!s) continue;
-    s.uniforms.uBend = { value: U }; s.uniforms.uCut = { value: CUT };
+    s.uniforms.uBend = { value: U }; s.uniforms.uCut = { value: CUT }; s.uniforms.uWild = { value: WILD }; s.uniforms.uPads = { value: PADS };
     if (k === 'sprite') {
       const at = 'gl_Position = projectionMatrix * mvPosition;';
       if (!s.vertexShader.includes(at)) console.warn('bend: sprite changed');

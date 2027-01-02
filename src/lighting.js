@@ -147,7 +147,9 @@ function cloudField() {
 const AHEAD = W * 0.75, BEHIND = W * 0.25;
 // Какие силуэты скрыть: здание уже стоит на улице (см. landmarks.js).
 const hidden = new Set();
-let repaint = null, towerAhead = null;
+let repaint = null, towerAhead = null, openSky = false;
+// за городом горизонт чистый
+export function setOpenSky(on) { if (on === openSky) return; openSky = on; repaint?.(); }
 export function setSkylineHidden(keys) {
   hidden.clear(); for (const k of keys) hidden.add(k);
   if (towerAhead) towerAhead.visible = !hidden.has('baiterek');
@@ -285,7 +287,7 @@ function makeSky(scene,onSky) {
     [0,0.52,0.79,0.95,1].forEach((p,i)=>gradient.addColorStop(p,colors[i]));
     ctx.fillStyle=gradient; ctx.fillRect(0,0,W,H);
     const shot=shots[mode];
-    if(shot){ ctx.drawImage(shot,0,0,W,H); if(mode==='sunset')gild(); paintSkyline(ctx,mode); texture.needsUpdate=true; onSky?.(canvas,mode); return; }
+    if(shot){ ctx.drawImage(shot,0,0,W,H); if(mode==='sunset')gild(); if(!openSky)paintSkyline(ctx,mode); texture.needsUpdate=true; onSky?.(canvas,mode); return; }
     const dusk=mode==='sunset', warm=dusk||mode==='dawn';
     const x=W*(dusk?0.789:0.711), y=horizon-(dusk?36:62);
     if(warm) {
@@ -296,7 +298,7 @@ function makeSky(scene,onSky) {
       ctx.fillStyle='#fffee9'; ctx.beginPath(); ctx.arc(x,y,9,0,Math.PI*2); ctx.fill();
     }
     ctx.drawImage(layer,0,horizon-384,W,384);
-    paintSkyline(ctx,mode);
+    if(!openSky)paintSkyline(ctx,mode);
     texture.needsUpdate=true;
     onSky?.(canvas,mode);
   }

@@ -546,6 +546,7 @@ export function createTrack(scene) {
     reserved.push({lane,from:Math.min(start,s)-2,to:Math.max(start,s)+3});
   }
   function sidewalkRow(s,lane,blocked,d,pace){
+    if(fork?.bare(s))return;                   // за городом тротуаров нет
     if(lane===2 && toyAt(s)){                  // той: дорожка свободна, только монеты
       for(let j=0;j<3;j++)addCoin(lane,s+j*2,.88);
       return;
@@ -1198,7 +1199,7 @@ export function createTrack(scene) {
     // тротуар: изредка штендер кафе или вазон с цветами (у прилавка — пусто)
     if (bayOffset(1,s)>0) {
       for(let i=-2;i<=2;i++)addCoin(2,s+i*2,.88);
-    } else if (!inDelivery(s, CFG.deliveryClearBefore) && !isReserved(2, s) && Math.random() < 0.38 + 0.3 * k + .12*late + .2*lively(s)) {
+    } else if (!fork?.bare(s) && !inDelivery(s, CFG.deliveryClearBefore) && !isReserved(2, s) && Math.random() < 0.38 + 0.3 * k + .12*late + .2*lively(s)) {
       let t = pick(WALK_OBST);
       // прохожего обойти можно только по дороге — ставим, если правая полоса дороги свободна
       // прохожего и сетчатый бокс обойти можно только по дороге — ставим, если правая полоса дороги свободна

@@ -1,4 +1,4 @@
-import { street } from './bend.js';
+import { street, cityOnly } from './bend.js';
 import { photo, tile } from './photo.js';
 import { skipHiddenTransforms, uploadInstances } from './perf.js';
 import { createBatcher } from './batcher.js';
@@ -1390,6 +1390,7 @@ export function createWorld(scene) {
     syncStreetLights();
   }
   let borderSeason;
+  const turfTint=new THREE.Color(0xffffff);
   function setWinter(on) {
     snowWinter=on;if(!on)resetSnow();
     setPeopleWinter(on);
@@ -1399,7 +1400,7 @@ export function createWorld(scene) {
     litter.season(season);litterPlane.visible=litter.mat.visible;
     // газон: сочный летом, салатовый весной, выгоревший осенью
     const turfTone=on?0xffffff:season==='autumn'?0xffd796:season==='spring'?0xf3ffd2:0xffffff;
-    lawn.material.color.setHex(turfTone);medMat.color.setHex(turfTone);
+    turfTint.setHex(turfTone);lawn.material.color.setHex(turfTone);medMat.color.setHex(turfTone);
     lawn.material.map=on ? whiteTurf : turf;
     if(avenue.park)parkPath.season(on);
     frontageMat.map=avenue.park ? (on?parkPath.winterGrass:parkPath.grass) : on?frontageSnow:frontageSummer;
@@ -1465,7 +1466,7 @@ export function createWorld(scene) {
   // из чего собирается развилка (fork.js): те же текстуры, фонари, деревья и дома
   const samples={road:wideTex,turf,snow:whiteTurf,frontage:frontageSummer,frontageSnow,
     mast(){const g=streetMast.clone();g.add(streetFlag.clone());return g;},
-    tree(){const g=makeTreeSlot();g.userData.shuffle?.();return g;},
+    tree(){const g=makeTreeSlot(), b=new THREE.Box3();for(let i=0;i<9;i++){g.userData.shuffle?.();g.updateMatrixWorld(true);b.makeEmpty();g.traverseVisible(o=>{if(o.isMesh)b.expandByObject(o);});if(b.max.y>2.6)break;}return g;},
     depth(b){const q=b.userData.forkBox;return q?q.max.z-q.min.z:12;},
     houses(bank,n,used,tall=0){
       const all=[...pools[bank],...buildingProps.map(p=>p.current).filter(b=>b && b!==triumph && b.userData.district===bank)].filter(b=>!used.has(b));
@@ -1474,7 +1475,10 @@ export function createWorld(scene) {
       const out=(list.length?list:all).slice(0,n);for(const b of out)used.add(b);return out;
     }};
   for(const o of [...wideParts,...frontage,litterPlane,...drifts,...flexible.map(f=>f.obj)])street(o.material);
-  return { samples, asphalt:[...asphalt.map(o=>o.material),apronMaterial], nearestStop, crowd, paving, syncBatches: batcher.sync, installEngineer, walkers, traffic, roofSource, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween, get snowHitCount(){return snowHits;}, get snowStats(){return {throws:snowThrows,courier:courierThrows,hits:snowHits,active:snowPairs.filter(p=>p.ball.visible||p.phase==='burst').length}} };
+  for(const m of [walkMat,curbMat,frontageMat,driftMat,litterPlane.material])cityOnly(m);
+  // во сколько раз перекрасить газон, чтобы он стал сухой степью (цвет считаем по самой картинке)
+  const dryTone=(()=>{const c=document.createElement('canvas');c.width=c.height=1;const g=c.getContext('2d');g.drawImage(turf.image,0,0,1,1);const p=g.getImageData(0,0,1,1).data, lin=v=>new THREE.Color().setRGB(v/255,0,0,THREE.SRGBColorSpace).r, goal=[178,160,98];return goal.map((v,i)=>lin(v)/Math.max(.004,lin(p[i])));})();
+  return { dryTone, lawn, lawnTone:()=>turfTint, samples, asphalt:[...asphalt.map(o=>o.material),apronMaterial], nearestStop, crowd, paving, syncBatches: batcher.sync, installEngineer, walkers, traffic, roofSource, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween, get snowHitCount(){return snowHits;}, get snowStats(){return {throws:snowThrows,courier:courierThrows,hits:snowHits,active:snowPairs.filter(p=>p.ball.visible||p.phase==='burst').length}} };
 }
 
 

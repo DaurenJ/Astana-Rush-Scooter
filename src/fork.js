@@ -6,11 +6,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CFG, avenue, laneX } from './config.js';
 import { armX, armTilt, setFork, cutRange, LIFT, TURNS, LAP } from './bend.js';
+import { createSteppe } from './steppe.js';
 import { t } from './i18n.js';
 
 export const ARM = 174;                                    // длина готовых рукавов, м; дальше — снова обычная улица
 // улицы маршрута: что написать на указателе
-const NAMES = { bulvar: ['НҰРЖОЛ', 'бульвар Нұржол'], square: ['ТӘУЕЛСІЗДІК', 'площадь Независимости'], avenue: ['МӘҢГІЛІК ЕЛ', 'проспект Мәңгілік Ел'], turan: ['ТҰРАН', 'проспект Тұран'], old: ['ОҢ ЖАҒАЛАУ', 'правый берег'] };
+const NAMES = { bulvar: ['НҰРЖОЛ', 'бульвар Нұржол'], square: ['ТӘУЕЛСІЗДІК', 'площадь Независимости'], avenue: ['МӘҢГІЛІК ЕЛ', 'проспект Мәңгілік Ел'], turan: ['ТҰРАН', 'проспект Тұран'], old: ['ОҢ ЖАҒАЛАУ', 'правый берег'], steppe: ['ҚАРАҒАНДЫ', 'трасса · степь'] };
 const rnd = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.random() * a.length | 0];
 const L0 = avenue.left, R0 = CFG.roadHalf, SW = CFG.sidewalk, H = CFG.curbHeight, GORE = 92;
 
@@ -21,13 +22,14 @@ const css = `#fork {position:absolute;left:50%;top:calc(14px + env(safe-area-ins
 #fork .pick {background:#12a15a;border-color:#fff;transform:scale(1.05)} #fork .lost {opacity:.25}
 #game:has(#fork.on) #place {opacity:0} #game:has(#sms.show) #fork {top:calc(132px + env(safe-area-inset-top,0px))}`;
 
-export function createFork(scene, root, { world, landmarks, audio, feel }) {
+export function createFork(scene, root, { world, landmarks, audio, feel, lighting }) {
+  const steppe = createSteppe(scene, { world, lighting }); let wild = null, count = 0;      // wild — отрезок трассы за городом
   const style = document.createElement('style'); style.textContent = css; document.head.appendChild(style);
   const hud = document.createElement('div'); hud.id = 'fork'; hud.innerHTML = '<div><b>←</b><span></span></div><div><b>→</b><span></span></div>'; root.appendChild(hud);
   const pills = [...hud.children], S = world.samples;
   // at — место развилки (м), side — выбранная сторона (0 — ещё не решил), names — улицы слева и справа
   const st = { at: null, side: 0, names: [], k: 0, lean: 0 };
-  let set = null, last = 0, shown = '';
+  let set = null, last = 0, shown = '', back = false;
 
   // ---------- геометрия ----------
   const mat = (o) => new THREE.MeshStandardMaterial(o), own = (tex, rx = 1, ry = 1) => { const c = tex.clone(); c.repeat.set(rx, ry); c.offset.set(0, 0); c.needsUpdate = true; return c; };
@@ -35,6 +37,7 @@ export function createFork(scene, root, { world, landmarks, audio, feel }) {
   const plain = (() => { const src = S.road.image, c = document.createElement('canvas'); c.width = 256; c.height = 512; const g = c.getContext('2d'); g.drawImage(src, src.width * (2.14 / 6), 0, src.width * .11, src.height, 0, 0, 128, 512); g.save(); g.translate(256, 0); g.scale(-1, 1); g.drawImage(src, src.width * (2.14 / 6), 0, src.width * .11, src.height, 0, 0, 128, 512); g.restore(); const q = new THREE.CanvasTexture(c); q.colorSpace = THREE.SRGBColorSpace; q.wrapS = q.wrapT = THREE.RepeatWrapping; q.anisotropy = 4; return q; })();
   const tiles = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#8f8a81'; g.fillRect(0, 0, 256, 256); for (let y = 0; y < 8; y++) for (let x = 0; x < 4; x++) { const v = 176 + Math.random() * 34 | 0; g.fillStyle = `rgb(${v},${v - 5},${v - 14})`; g.fillRect((x * 64 + (y % 2) * 32) % 256 + 1, y * 32 + 1, 62, 30); if (y % 2 && x === 3) g.fillRect(0, y * 32 + 1, 31, 30); } const q = new THREE.CanvasTexture(c); q.colorSpace = THREE.SRGBColorSpace; q.wrapS = q.wrapT = THREE.RepeatWrapping; q.anisotropy = 4; return q; })();
   const M = {
+    gravel: mat({ color: 0xaa9e88, roughness: 1 }), dry: mat({ map: own(S.turf), roughness: 1, color: new THREE.Color(...world.dryTone) }),
     marked: mat({ map: own(S.road), roughness: .92 }), plain: mat({ map: plain, roughness: .92 }), walk: mat({ map: tiles, roughness: .9 }), curb: mat({ color: 0xcfccc2, roughness: .9, side: THREE.DoubleSide }),
     yard: mat({ map: own(S.frontage), roughness: 1 }), grass: mat({ map: own(S.turf), roughness: 1, color: new THREE.Color(.95, 1.5, .8) }), white: mat({ color: 0xf1f1ea, roughness: .8, polygonOffset: true, polygonOffsetFactor: -2 }),
     steel: mat({ color: 0x8f979e, roughness: .45, metalness: .5 }),
@@ -71,8 +74,9 @@ export function createFork(scene, root, { world, landmarks, audio, feel }) {
   function build() {
     const g = new THREE.Group(); g.name = 'Road fork'; const add = (geo, m, order = 0) => { const o = new THREE.Mesh(geo, m); o.renderOrder = order; g.add(o); return o; };
     const join = (list) => mergeGeometries(list);
-    const roads = [], marks = [], walks = [], curbs = [], yards = [];
+    const roads = [], marks = []; g.userData.sides = {};
     for (const a of [-1, 1]) {
+      const walks = [], curbs = [], yards = [];
       const y = a < 0 ? .016 : .012;
       roads.push(ribbon(a, L0, a, R0, -7, GORE, y, flat(6))); marks.push(ribbon(a, L0, a, R0, GORE, ARM + 7, .012, lanes));
       for (const s of [-1, 1]) {                            // тротуар с бордюром: снаружи — сразу, внутри — от островка
@@ -81,10 +85,11 @@ export function createFork(scene, root, { world, landmarks, audio, feel }) {
         curbs.push(ribbon(a, Math.min(e, e + s * .2), a, Math.max(e, e + s * .2), u0, ARM + 7, H + .014, flat(1)), ribbon(a, e, a, e + s * .001, u0, ARM + 7, 0, flat(1), 4, H + .014));
         if (a === s) yards.push(ribbon(a, s > 0 ? o - .4 : o - 46, a, s > 0 ? o + 46 : o + .4, u0, ARM + 7, H - .03, flat(4)));
       }
+      g.userData.sides[a] = { walk: add(join(walks), M.walk), curb: add(join(curbs), M.curb), yard: add(join(yards), M.yard) };
       // сплошная линия по внешнему краю, пока полос ещё нет
       const e = a > 0 ? R0 - .3 : L0 + .2; lines.push(ribbon(a, e, a, e + .12, -7, GORE, y + .006, flat(1)));
     }
-    add(join(roads), M.plain); add(join(marks), M.marked); add(join(walks), M.walk); add(join(curbs), M.curb); add(join(yards), M.yard); add(join(lines), M.white, 1);
+    add(join(roads), M.plain); add(join(marks), M.marked); add(join(lines), M.white, 1);
     // островок между рукавами
     add(ribbon(-1, R0 + SW - .2, 1, L0 - SW + .2, GORE + 8, ARM + 7, H - .002, flat(6)), M.grass);
     // стрелки на асфальте: левая полоса — налево, правая — направо
@@ -106,14 +111,17 @@ export function createFork(scene, root, { world, landmarks, audio, feel }) {
     const lamps = [], trees = [], bank = (i) => names[i] === 'old' ? 'right' : 'left', used = new Set();
     const house = (b, x, u, yaw) => { const box = b.userData.forkBox ||= new THREE.Box3().setFromObject(b), o = b.clone(); o.position.set(x, H - .03 - Math.max(-.25, box.min.y), -u); o.rotation.y = yaw; o.scale.set(1, 1, 1); o.visible = true; put(o); };
     for (const a of [-1, 1]) {
-      const models = S.houses(bank(a > 0 ? 1 : 0), 7, used);
+      // рукав за город: домов нет, вместо тротуара — обочина, вместо мостовой — степь
+      const out = names[a > 0 ? 1 : 0] === 'steppe', q0 = g.userData.sides[a]; q0.walk.material = out ? M.gravel : M.walk; q0.yard.material = out ? M.dry : M.yard; q0.walk.position.y = out ? .012 - H : 0; q0.yard.position.y = out ? .04 - H : 0; q0.curb.visible = !out;
+      const models = out ? [] : S.houses(bank(a > 0 ? 1 : 0), 7, used);
       let u = 4; for (const b of models) { const w = b.userData.frontWidth, mid = u + w / 2 + 1; if (mid + w / 2 > ARM + 3) break; const depth = S.depth(b), e = a > 0 ? R0 + SW + 4 : L0 - SW - 4; house(b, e + a * depth / 2 + armX(a, mid), mid, -a * Math.PI / 2 - a * Math.atan(armTilt(mid)) * .9); u += w + 2.5; }
-      for (let q = 6; q < ARM; q += 24) { lamps.push([(a > 0 ? R0 + SW - .35 : L0 - SW + .35) + armX(a, q), q, (a > 0 ? 0 : Math.PI) - a * Math.atan(armTilt(q))]); }
-      for (let q = 12; q < ARM; q += 9) if (Math.abs((q - 6) % 24) > 3) trees.push([(a > 0 ? R0 + SW - .7 : L0 - SW + .7) + armX(a, q), q, Math.random() * 6, rnd(.85, 1.1)]);
+      for (let q = 6; q < (out ? 60 : ARM); q += 24) { lamps.push([(a > 0 ? R0 + SW - .35 : L0 - SW + .35) + armX(a, q), q, (a > 0 ? 0 : Math.PI) - a * Math.atan(armTilt(q))]); }
+      for (let q = 12; q < (out ? 50 : ARM); q += 9) if (Math.abs((q - 6) % 24) > 3) trees.push([(a > 0 ? R0 + SW - .7 : L0 - SW + .7) + armX(a, q), q, Math.random() * 6, rnd(.85, 1.1)]);
     }
     for (let q = GORE + 20; q < ARM - 34; q += 8) { const room = armX(1, q) * 2 + L0 - R0 - SW * 2; for (const k of room > 16 ? [-.32, .32] : [0]) trees.push([avenue.center + room * k, q + rnd(-1.5, 1.5), Math.random() * 6, rnd(.9, 1.15)]); }
     { const b = S.houses('left', 1, used, 30)[0]; if (b) house(b, avenue.center, ARM - 14, 0); }      // высотка посередине смотрит на нас
     put(scatter(S.mast(), lamps)); const half = trees.length >> 1; put(scatter(S.tree(), trees.slice(0, half))); put(scatter(S.tree(), trees.slice(half)));
+    if (trees.length < 2) trees.push([0, -900], [0, -900]);
     g.traverse((o) => { o.frustumCulled = false; o.castShadow = o.receiveShadow = false; o.userData.cut = true; });
     g.userData.names = names.join();
   }
@@ -122,7 +130,10 @@ export function createFork(scene, root, { world, landmarks, audio, feel }) {
   const calmTurn = (s) => TURNS.every(([q]) => [-LAP, 0, LAP].every((k) => { const a = q + Math.floor(s / LAP) * LAP + k; return s < a - 390 || s > a + 390; }));
   function plan(from) {
     let s = Math.ceil(from / 12) * 12; for (let i = 0; i < 90 && !(calmTurn(s) && landmarks.forkFree(s)); i++) s += 12;
-    const now = landmarks.streetName(s), pool = ['bulvar', 'square', 'avenue', 'turan', 'old'].filter((n) => n !== now), a = pick(pool), b = pick(pool.filter((n) => n !== a));
+    const now = landmarks.streetName(s), pool = ['bulvar', 'square', 'avenue', 'turan', 'old'].filter((n) => n !== now); let a = pick(pool), b = pick(pool.filter((n) => n !== a));
+    // за город можно свернуть на первой развилке, дальше — через раз; из степи одна из дорог всегда ведёт обратно
+    if (wild ? Math.random() < .3 : count++ % 2 === 0) { if (Math.random() < .5) a = 'steppe'; else b = 'steppe'; }
+    if (wild) { wild.to = s; steppe.until(s); }
     Object.assign(st, { at: s, side: 0, k: 0, lean: 0, names: [a, b] }); landmarks.split(s); shown = '';
   }
   const label = (i) => { const [kk, ru] = NAMES[st.names[i]]; pills[i].lastChild.innerHTML = ''; const n = document.createElement('small'); n.textContent = t(ru); pills[i].lastChild.append(kk, n); };
@@ -136,20 +147,29 @@ export function createFork(scene, root, { world, landmarks, audio, feel }) {
     get at() { return st.at; }, get side() { return st.side; }, get names() { return st.names; }, asphalt,
     near(s, before, after) { return st.at !== null && s > st.at - before && s < st.at + after; },
     // для улицы: что нельзя ставить на отрезке развилки
-    clearAt(side, s, kind, from = s, to = s) { if (st.at === null) return false; if (kind === 'building') return to > st.at + 3 && from < st.at + ARM; return s > st.at - (kind === 'stop' ? 70 : kind === 'banner' ? 30 : 2) && s < st.at + ARM + (kind === 'stop' ? 40 : 3); },
-    reset(on) { st.at = null; st.side = 0; setFork(null); hud.classList.remove('on'); cutRange(-1e6, -1e6); if (set) set.visible = false; last = 0; if (on) plan(rnd(720, 860)); },
+    wild: (s) => !!wild && s > wild.from && s < wild.to, steppe,
+    // ни тротуарных предметов, ни камер: за городом и на самой развилке
+    bare: (s) => !!wild && s > wild.from && s < wild.to || st.at !== null && s > st.at - 3 && s < st.at + ARM,
+    clearAt(side, s, kind, from = s, to = s) { if (wild && to > wild.from && from < wild.to) return true; if (st.at === null) return false; if (kind === 'building') return to > st.at + 3 && from < st.at + ARM; return s > st.at - (kind === 'stop' ? 70 : kind === 'banner' ? 30 : 2) && s < st.at + ARM + (kind === 'stop' ? 40 : 3); },
+    reset(on) { wild = null; count = 0; steppe.reset(); steppe.update(0, 0, 0, false); if (on) { steppe.build(); set ||= (lines = [], build()); } st.at = null; st.side = 0; setFork(null); hud.classList.remove('on'); cutRange(-1e6, -1e6); if (set) set.visible = false; last = 0; if (on) plan(rnd(720, 860)); },
     // d — путь, px — место поперёк, steer — куда крутят руль
+    // возвращает true, когда заехал на заправку
     update(dt, d, px, steer, busy) {
+      const fuel = steppe.update(dt, d, px, !!wild && (d > wild.from - ARM + 12 && d < wild.to + (st.at === null ? 0 : 20)) || st.side !== 0 && st.names[st.side > 0 ? 1 : 0] === 'steppe');
+      this.move(dt, d, px, steer, busy); return fuel;
+    },
+    move(dt, d, px, steer, busy) {
       if (st.at === null) { last = d; return; }
       const u = d - st.at;
       if (u > -420 && !busy) { set ||= (lines = [], build()); if (!set.parent) { scene.add(set); set.visible = false; } if (set.userData.names !== st.names.join()) { st.names.forEach((n, i) => { write(i, n); label(i); }); furnish(set, st.names); } }
       // пока не доехал — подсказываем, куда сейчас попадёшь; на самой развилке решает место на дороге
       const off = px - laneX(0); if (Math.abs(off) > .55) st.lean = Math.sign(off); else if (steer) st.lean = Math.sign(steer); else st.lean ||= 1;
-      if (!st.side && u >= 0) { st.side = st.lean; landmarks.branch(st.names[st.side > 0 ? 1 : 0], st.at); audio.click?.(); feel('curb'); }
+      if (!st.side && u >= 0) { st.side = st.lean; const to = st.names[st.side > 0 ? 1 : 0]; landmarks.branch(to, st.at); if (to === 'steppe') { wild = { from: st.at + ARM, to: Infinity }; steppe.begin(wild.from); } else back = !!wild; audio.click?.(); feel('curb'); }
       if (st.side) st.k = Math.min(1, st.k + dt * 1.1);
       setFork({ at: st.at, side: st.side, k: st.k * st.k * (3 - 2 * st.k) }); paint(d, px);
-      if (set) { set.visible = u > -CFG.viewDistance - 75 && u < ARM + 30; set.position.set(0, LIFT, u); }
+      if (set) { set.visible = u > (wild && !st.side ? -400 : -CFG.viewDistance - 75) && u < ARM + 30; set.position.set(0, LIFT, u); }
       cutRange(-u - .5, -u + ARM - 1);
+      if (back && u > 45) { back = false; wild = null; steppe.end(); }
       if (u > ARM + 75) { setFork({ done: st.side }); st.at = null; if (set) set.visible = false; cutRange(-1e6, -1e6); plan(d + rnd(900, 1150)); }
       last = d;
     },
@@ -162,7 +182,7 @@ export function createFork(scene, root, { world, landmarks, audio, feel }) {
       o.away = !!st.side && o.arm !== st.side; const k = o.arm - st.side * (st.k * st.k * (3 - 2 * st.k));
       o.armX = k * armX(1, u); o.armYaw = -Math.atan(k * armTilt(u)); o.hidden = o.away && u > ARM;
     },
-    setSeason(winter, rain) { M.grass.map = own(winter ? S.snow : S.turf); winter ? M.grass.color.setRGB(1, 1, 1) : M.grass.color.setRGB(.95, 1.5, .8); M.yard.map = own(winter ? S.frontageSnow : S.frontage); M.grass.needsUpdate = M.yard.needsUpdate = true; },
+    setSeason(winter, night) { steppe.look(night, winter); M.dry.map = own(winter ? S.snow : S.turf); winter ? M.dry.color.setRGB(1, 1, 1) : M.dry.color.setRGB(...world.dryTone); M.dry.needsUpdate = true; M.grass.map = own(winter ? S.snow : S.turf); winter ? M.grass.color.setRGB(1, 1, 1) : M.grass.color.setRGB(.95, 1.5, .8); M.yard.map = own(winter ? S.frontageSnow : S.frontage); M.grass.needsUpdate = M.yard.needsUpdate = true; },
     warm() { set ||= (lines = [], build()); return set; }, state: st,
   };
 }

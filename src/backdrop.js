@@ -74,7 +74,7 @@ export function createBackdrop(scene) {
   quad.instanceCount = look.length / 2;
   const u = {
     uMap: { value: atlas() }, uD: { value: 0 }, uNight: { value: 0 }, uDepth: { value: .5 },
-    uHaze: { value: new THREE.Color() }, uTint: { value: new THREE.Color() }, uBend: { value: U },
+    uHaze: { value: new THREE.Color() }, uTint: { value: new THREE.Color() }, uBend: { value: U }, uShow: { value: 1 },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms: u, transparent: true, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide,
@@ -96,11 +96,11 @@ export function createBackdrop(scene) {
         gl_Position.z = gl_Position.w * .99999;
       }`,
     fragmentShader: `
-      uniform sampler2D uMap; uniform vec3 uHaze, uTint; uniform float uNight, uDepth;
+      uniform sampler2D uMap; uniform vec3 uHaze, uTint; uniform float uNight, uDepth, uShow;
       varying vec2 vUv; varying vec3 vInfo;
       void main(){
         vec4 t = texture2D(uMap, vUv);
-        float a = t.a * vInfo.y;
+        float a = t.a * vInfo.y * uShow;
         if (a < .02) discard;
         float up = smoothstep(0., 30., vInfo.z);                    // низ тонет в дымке
         float k = uDepth * vInfo.x * (.45 + .55 * up) * (1. + (1. - t.r) * 1.3);
@@ -115,15 +115,15 @@ export function createBackdrop(scene) {
   mesh.matrixAutoUpdate = false; mesh.castShadow = mesh.receiveShadow = false;
   scene.add(mesh);
   const tower = new THREE.Mesh(new THREE.PlaneGeometry(88, 176), new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: towerTexture() }, uHaze: u.uHaze, uGlow: { value: 0 }, uFar: { value: .3 } }, transparent: true, depthWrite: false, fog: false, toneMapped: false,
+    uniforms: { uMap: { value: towerTexture() }, uHaze: u.uHaze, uGlow: { value: 0 }, uFar: { value: .3 }, uShow: u.uShow }, transparent: true, depthWrite: false, fog: false, toneMapped: false,
     vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position.z=gl_Position.w*.99998; }',
-    fragmentShader: `uniform sampler2D uMap; uniform vec3 uHaze; uniform float uGlow, uFar; varying vec2 vUv;
-      void main(){ vec4 t=texture2D(uMap,vUv); if(t.a<.03)discard; float low=1.-smoothstep(.0,.5,vUv.y); vec3 c=mix(t.rgb*mix(1.,.62+uGlow,step(.01,uGlow)),uHaze,clamp(uFar+low*.42,0.,1.)); gl_FragColor=vec4(c,t.a);
+    fragmentShader: `uniform sampler2D uMap; uniform vec3 uHaze; uniform float uGlow, uFar, uShow; varying vec2 vUv;
+      void main(){ vec4 t=texture2D(uMap,vUv); if(t.a<.03)discard; float low=1.-smoothstep(.0,.5,vUv.y); vec3 c=mix(t.rgb*mix(1.,.62+uGlow,step(.01,uGlow)),uHaze,clamp(uFar+low*.42,0.,1.)); gl_FragColor=vec4(c,t.a*uShow);
       #include <colorspace_fragment>
       }` }));
   tower.name = 'Baiterek ahead'; tower.position.set(-7, 82, -660); tower.renderOrder = -89; tower.frustumCulled = false; scene.add(tower);
   return {
-    mesh, tower,
+    mesh, tower, show(k) { u.uShow.value = k; mesh.visible = k > .01; },      // за городом силуэты кварталов и Байтерек гаснут
     scroll(d) { u.uD.value = ((d % SPAN) + SPAN) % SPAN; tower.position.x = -7 + bendAt(420) * 1.5; },   // Байтерек — там, куда ведёт дорога
     tone(haze, tint, night, wet) {
       u.uHaze.value.set(haze); u.uTint.value.set(tint);

@@ -247,7 +247,8 @@ function deliveryNear(s, before, after) {
 const nearShop = (s) => deliveryNear(s, 9, 9);
 let turns = null, eventsRef = null, railway = null;
 // боковые улицы: место свободно, если рядом нет остановки, достопримечательности, прилавка и праздника
-const streets = createStreets(scene, { free: (side, S) => Math.abs(S - world.nearestStop(side, S)) > 38 && !(side > 0 && Math.abs(S - 270) < 48)
+let wildAt = () => false;                 // заполнит развилка: где город кончился
+const streets = createStreets(scene, { gone: (S) => wildAt(S + 20), free: (side, S) => Math.abs(S - world.nearestStop(side, S)) > 38 && !(side > 0 && Math.abs(S - 270) < 48)
   && !deliveryNear(S, 20, 20) && ![-16, -8, 0, 8, 16].some((o) => landmarks.clear(side, S + o, 'building', { from: -4, to: 4 }) || landmarks.clear(side, S + o, 'tree') || landmarks.clear(side, S + o, 'lamp') || landmarks.clear(side, S + o, 'stroll') || eventsRef?.clearAt(side, S + o, 'tree')) });
 world.crowd.street = (side, s, pad) => streets.near(side, s, pad);
 const clearZones = (side, s, kind, footprint) =>
@@ -267,8 +268,8 @@ world.paving.reset((s) => avenue.park ? 'park' : avenue.yard ? 'yard' : avenue.w
 world.refresh(0, clearZones, landmarks.districtAt);
 const track = createTrack(scene);
 // развилки: на машине проспект время от времени раздваивается
-const fork = createFork(scene, document.getElementById('game'), { world, landmarks, audio, feel });
-landmarks.setForkCheck(fork.clearAt); track.setFork(fork); world.asphalt.push(...fork.asphalt);
+const fork = createFork(scene, document.getElementById('game'), { world, landmarks, audio, feel, lighting });
+wildAt = fork.wild; landmarks.setForkCheck(fork.clearAt); track.setFork(fork); world.asphalt.push(...fork.asphalt);
 track.setLrtCheck(s=>landmarks.lrtAt(s),stationExit,s=>lrt.prepare(s));
 track.setGateCheck(landmarks.gateBetween);
 track.setStopsCheck((a, b) => world.stopsBetween(a, b));
@@ -381,7 +382,7 @@ let period = periods.includes(fixedLight) ? fixedLight : 'day';
 weather.onChange((on, night, rain) => {
   const fogC = lighting.set(on, night, period);
   world.setRain?.(rain); streets.setRain(rain); puddles.set(on ? 0 : rain ? 1 : dampness, rain, night); particles.set({ rain, night, period, season: weather.season, winter: on });
-  world.setWinter(on); fork.setSeason(on);
+  world.setWinter(on); fork.setSeason(on, night);
   setTreesWinter(on, weather.season);
   player.setSeason(weather.season);
   setLandmarksWinter(on);
@@ -2050,9 +2051,10 @@ function step(real) {
   const rightEdge=CFG.roadHalf+bayOffset(1,player.st.distance);
   const leftEdge=avenue.classic?-CFG.roadHalf-CFG.median-CFG.farRoad:avenue.wide?avenue.left:avenue.yardLeft;
   const medianY=avenue.classic ? medianHeight(xStreet) : 0;
-  const curb=CFG.curbHeight*THREE.MathUtils.smoothstep(Math.max(xStreet-rightEdge,leftEdge-bayOffset(-1,player.st.distance)-xStreet),-.48,.48);
+  const offroad=fork.wild(player.st.distance);      // в степи ни бордюра, ни тротуара
+  const curb=offroad?0:CFG.curbHeight*THREE.MathUtils.smoothstep(Math.max(xStreet-rightEdge,leftEdge-bayOffset(-1,player.st.distance)-xStreet),-.48,.48);
   // одним бортом на бордюре машина кренится
-  {const lean=e=>Math.max(0,1-(e/1.05)**2);player.st.kerb=ride().road?lean(xStreet-rightEdge)-(avenue.classic?0:lean(leftEdge-bayOffset(-1,player.st.distance)-xStreet)):0;}
+  {const lean=e=>Math.max(0,1-(e/1.05)**2);player.st.kerb=ride().road && !offroad?lean(xStreet-rightEdge)-(avenue.classic?0:lean(leftEdge-bayOffset(-1,player.st.distance)-xStreet)):0;}
   player.setGround(Math.max(railFloor(dt),curb,medianY, track.groundAt(player.st.x, player.st.y, player.st.distance)));
   const wasAir = player.st.air;
   const fromD=player.st.distance, fromX=player.st.x, fromY=player.st.y;
@@ -2111,7 +2113,7 @@ function step(real) {
   }
   {
     const d = player.st.distance;
-    const calm = !blowing && !railway.near(d, 230, 25) && dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
+    const calm = !fork.wild(d + 130) && !blowing && !railway.near(d, 230, 25) && dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
     shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: !blowing && !railway.cur && avenue.classic && (!track.works || d > track.works.to) && !deliveryNear(d, 390, 30), canPush: !blowing && (!avenue.classic || player.st.lane>=-1) && !railUntil && !railGrace && dv.phase === 'idle' && !tut.active && ghostT<=0 && player.st.laneT===1 && player.st.slideT<=0 && player.st.stumbleT<=0 }));
     // час пик: предупреждение перед пробкой
     const jam = track.jam;
@@ -2140,7 +2142,7 @@ function step(real) {
   }
   track.intent = state==='run' && pedals ? pedals.turn || (Math.abs(player.st.vx||0)>1.2 ? Math.sign(player.st.vx) : 0) : 0;
   track.cruise = state === 'run' ? cruise : 0;
-  if (state === 'run') fork.update(dt, player.st.distance, player.st.x, pedals ? pedals.turn || 0 : 0, false);
+  if (state === 'run' && fork.update(dt, player.st.distance, player.st.x, pedals ? pedals.turn || 0 : 0, false)) { health = Math.min(100, health + 40); audio.coin(8); warn(t('⛽ Заправка! Ремонт +40%')); }
   track.update(dt, player.st.distance, speed, state === 'run', dv.slow, player.st.x,perf.traffic,weather.blizzard);
 
   if(state==='run'){
@@ -2302,7 +2304,7 @@ function step(real) {
   crashRig.update(dt,player.st.distance,player.st,state==='menu'?100:health,weather.night,perf.level,ride().road && !railUntil);
   skid||=createSkid(scene,particles.emit);skid.update(dt,player.st,speed);
   if(state==='run'){
-    const ps=player.st, lane=ps.lane, kerb=l=>l===WALK||l===avenue.leftWalk;
+    const ps=player.st, lane=ps.lane, kerb=l=>!fork.wild(ps.distance) && (l===WALK||l===avenue.leftWalk);
     if(feltLane!==null && feltLane!==lane && !ps.air && !railUntil){const step=kerb(lane)!==kerb(feltLane);feel(step?'curb':'line');if(step && ride().road){landingDip=.09;audio.impact('side',.22,false);}}
     feltLane=lane;
     if(track.takeFright())audio.horn(false);

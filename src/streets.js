@@ -12,11 +12,11 @@ const wide = (e) => e < .8 ? SIDE.mouth : e < 3.6 ? SIDE.mouth - Math.sqrt(Math.
 
 function paint(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 
-export function createStreets(scene, { free }) {
+export function createStreets(scene, { free, gone = () => false }) {
   const memo = new Map(); let busy = false;
   // улица квартала n на стороне side: метр оси или null
   function at(side, n) {
-    const key = side + '/' + n; if (memo.has(key)) return memo.get(key);
+    const key = side + '/' + n; if (memo.has(key)) { const S = memo.get(key); return S !== null && gone(S) ? null : S; }
     if (n < 1 || (n + (side > 0 ? 1 : 0)) % 2) return null;      // на каждой стороне — через квартал, по очереди
     const order = [...LOTS].sort(() => Math.random() - .5); let found = null;
     busy = true; for (const c of order) if (free(side, c + n * BLOCK)) { found = c + n * BLOCK; break; } busy = false;
