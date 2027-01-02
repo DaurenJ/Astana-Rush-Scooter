@@ -9,13 +9,13 @@ const KEY='astanaScooter.ride';
 export const RIDES={
   kick:{name:'Самокат',motor:'kick',half:.2,front:.3,back:.3,high:1.75,low:.8,speed:1,settle:.125,topSpeed:10.5,punch:72,keySpeed:8,bank:.34,harm:52,pull:.5,hum:1},
   moped:{name:'Скутер',motor:'moped',half:.27,front:.6,back:.6,high:1.75,low:.95,speed:1.06,settle:.14,topSpeed:9.8,punch:62,keySpeed:7.5,bank:.44,harm:44,pull:.55,hum:.72},
-  mini:{name:'Компакт',half:.56,front:1.4,back:1.35,high:1.45,low:1.45,speed:1.32,follow:12,turn:28,topSpeed:10.8,keySpeed:7.6,harm:38,pull:1.1,hum:.62,road:true},
-baby:{name:'Малыш',half:.49,front:1.3,back:1.25,high:1.5,low:1.5,speed:1.27,follow:14,turn:32,topSpeed:12.4,keySpeed:8.6,harm:46,pull:1.25,hum:.78,road:true},
-  van:{name:'Микрик',half:.51,front:1.35,back:1.3,high:1.85,low:1.85,speed:1.24,follow:10.5,turn:24,topSpeed:9.8,keySpeed:7,harm:36,pull:.95,hum:.68,pay:1.4,road:true},
-  jeep:{name:'Вездеход',half:.61,front:1.5,back:1.45,high:1.7,low:1.7,speed:1.28,follow:10.5,turn:24,topSpeed:9.8,keySpeed:7,harm:24,pull:1,hum:.5,road:true},
-  car:{name:'Седан',half:.66,front:1.75,back:1.7,high:1.45,low:1.45,speed:1.42,follow:11.5,turn:27,topSpeed:10.5,keySpeed:7,harm:34,pull:1,hum:.5,road:true},
-  suv:{name:'Джип',half:.66,front:1.75,back:1.7,high:1.77,low:1.77,speed:1.4,follow:11,turn:25,topSpeed:10.2,keySpeed:7.2,harm:19,pull:1.1,hum:.42,pay:1.15,road:true},
-  sport:{name:'Спорт',half:.64,front:1.75,back:1.7,high:1.42,low:1.42,speed:1.56,follow:13.5,turn:31,topSpeed:12.2,keySpeed:8.4,harm:32,pull:1.5,hum:.36,road:true},
+  mini:{name:'Компакт',half:0.88,front:1.84,back:1.78,high:1.45,low:1.45,speed:1.32,follow:12,turn:28,topSpeed:10.8,keySpeed:7.6,harm:38,pull:1.1,hum:.62,road:true},
+baby:{name:'Малыш',half:0.86,front:1.74,back:1.74,high:1.5,low:1.5,speed:1.27,follow:14,turn:32,topSpeed:12.4,keySpeed:8.6,harm:46,pull:1.25,hum:.78,road:true},
+  van:{name:'Микрик',half:0.9,front:1.78,back:1.78,high:1.85,low:1.85,speed:1.24,follow:10.5,turn:24,topSpeed:9.8,keySpeed:7,harm:36,pull:.95,hum:.68,pay:1.4,road:true},
+  jeep:{name:'Вездеход',half:0.96,front:2.02,back:1.96,high:1.7,low:1.7,speed:1.28,follow:10.5,turn:24,topSpeed:9.8,keySpeed:7,harm:24,pull:1,hum:.5,road:true},
+  car:{name:'Седан',half:0.95,front:2.27,back:2.22,high:1.45,low:1.45,speed:1.42,follow:11.5,turn:27,topSpeed:10.5,keySpeed:7,harm:34,pull:1,hum:.5,road:true},
+  suv:{name:'Джип',half:0.94,front:2.28,back:2.28,high:1.77,low:1.77,speed:1.4,follow:11,turn:25,topSpeed:10.2,keySpeed:7.2,harm:19,pull:1.1,hum:.42,pay:1.15,road:true},
+  sport:{name:'Спорт',half:0.93,front:2.28,back:2.28,high:1.42,low:1.42,speed:1.56,follow:13.5,turn:31,topSpeed:12.2,keySpeed:8.4,harm:32,pull:1.5,hum:.36,road:true},
 };
 // гараж: порядок и цены; «Компакт» есть у всех. pay выше — во сколько раз больше платят
 export const GARAGE=[['mini',0],['baby',12000],['van',25000],['jeep',45000],['car',70000],['suv',110000],['sport',160000]];

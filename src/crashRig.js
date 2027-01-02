@@ -73,7 +73,7 @@ export function createCrashRig(scene, emit) {
     strike(car, hit, side, power, x, d, speed, quality) {
       const R = ride(), to = Math.sign(hit.x - x) || 1, rel = hit.s + hit.p.len / 2 - d, soft = hit.p.y1 < 1.2, few = quality >= 2 ? .5 : 1;
       // место удара в осях своей машины: x влево, z вперёд
-      const edge = R.half + .08, lx = side ? -to * edge : -THREE.MathUtils.clamp((Math.max(hit.x - hit.p.w / 2, x - edge) + Math.min(hit.x + hit.p.w / 2, x + edge)) / 2 - x, -edge, edge), lz = side ? THREE.MathUtils.clamp(rel, -R.back, R.front) : R.front + .05, y = side ? .62 : .58;
+      const edge = R.half + .04, lx = side ? -to * edge : -THREE.MathUtils.clamp((Math.max(hit.x - hit.p.w / 2, x - edge) + Math.min(hit.x + hit.p.w / 2, x + edge)) / 2 - x, -edge, edge), lz = side ? THREE.MathUtils.clamp(rel, -R.back, R.front) : R.front, y = side ? .62 : .58;
       const mineParts = car?.userData.parts; mine = mineParts || mine;
       if (mineParts) { dent(mineParts, { x: lx, y, z: lz }, side ? dir.set(to, -.05, 0) : dir.set(0, .12, -1).normalize(), (side ? .07 : .1) + .2 * power, side ? .75 : .85 + .35 * power); car.userData.rig?.hurt?.(side ? -to * .006 * power : 0, side ? 0 : .012 * power); }
       const theirs = hit.obj.userData.vehicle && partsOf(hit.obj), wx = x - lx, wz = -lz;
@@ -88,7 +88,7 @@ export function createCrashRig(scene, emit) {
       const dz = d - last; last = d;
       // пар и дым из-под капота: чем хуже машина, тем гуще и темнее
       if (road && health < 50) {
-        wait -= dt; if (wait <= 0) { const k = 1 - health / 50; wait = (quality >= 2 ? .2 : .1) - .05 * k; emit(health < 24 ? 'smoke' : 'steam', st.x + rnd(-.3, .3), st.y + .85, -ride().front * .72, .6 + .4 * k); }
+        wait -= dt; if (wait <= 0) { const k = 1 - health / 50; wait = (quality >= 2 ? .2 : .1) - .05 * k; emit(health < 24 ? 'smoke' : 'steam', st.x + rnd(-.3, .3), st.y + .85, -ride().front * .6, .6 + .4 * k); }
       }
       if (!any) return; any = false; let k = 0, s = 0; const h = Math.min(dt, .04);
       for (const p of bits) {

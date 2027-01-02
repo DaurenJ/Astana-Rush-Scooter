@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { setBend, bendAt, cutLong } from './bend.js';   // раньше всех материалов
 import { createStreets } from './streets.js';
 import { createChase } from './chase.js';
+import { keepApart } from './solid.js';
 import { createParticles } from './particles.js';
 import { createCrashRig } from './crashRig.js';
 import { createPuddles } from './puddles.js';
@@ -2152,6 +2153,12 @@ function step(real) {
       const side=lastHit.s<player.st.distance+ride().front-.5 && lastHit.p.block && Math.abs(lastHit.x-hb.x)>lastHit.p.w/2;
       if(!ride().road)runFx.burst(player.st,'hit',weather.winter,side?Math.sign(lastHit.x-hb.x):0);
       if(!(player.st.scooter>0))lastHit=crash(lastHit,side);
+    }
+    // Удар посчитан — теперь разводим кузова, чтобы машина не заехала в машину (даже пока новый урон не считается)
+    if(ride().road && !railUntil && !lastHit){
+      const was=player.st.x;
+      keepApart(player.st,speed,dt,track.obstacles,(o,v)=>{gasK=Math.min(gasK,Math.max(.14,gasK*Math.max(v/Math.max(1,speed),1-1.6*dt)));drive.match(gasK);});
+      player.object.position.x+=player.st.x-was;
     }
     if (lastHit && player.st.scooter > 0) {
       // самокат принимает удар на себя: разбит, курьер спотыкается и бежит дальше

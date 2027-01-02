@@ -162,7 +162,7 @@ export function createDrive(root) {
       if (stop) pace = Math.min(pace, k);
       return { dx, brake: stop, target: stop ? 0 : Math.min(cap, STEP[gear] * 1.1), turn: steering() };
     },
-    hold(k, v) { held[k] = v; }, halt(v) { halted = v; },      // halt — машину останавливает полиция slide(m) { slid += m; },
+    hold(k, v) { held[k] = v; }, halt(v) { halted = v; }, slide(m) { slid += m; },      // halt — машину останавливает полиция
     get gear() { return gear; }, set gear(v) { shift(v - gear, false); },
     // догнали машину: держим её скорость, а не долбим бампер; выбранная ступень остаётся
     // сильный удар: разгоняться приходится заново, но не с нуля
@@ -183,7 +183,7 @@ export function createSkid(scene, emit) {
   return {
     reset() { marks.length = 0; mesh.count = 0; },
     update(dt, st, speed) {
-      const R = ride(), d = st.distance, back = R.back * .72, wide = R.road ? .74 : 0, hot = (st.slip || 0) > .32 && !st.air && st.ground < .3 && speed > 5;
+      const R = ride(), d = st.distance, back = R.back * (R.road ? .56 : .72), wide = R.road ? .74 : 0, hot = (st.slip || 0) > .32 && !st.air && st.ground < .3 && speed > 5;
       if (hot && d - last > .42) {
         if (d - last > 2.4) last = d - .5;
         const run = Math.min(2.4, d - last) + .12; last = d; const y = st.ground + .022;

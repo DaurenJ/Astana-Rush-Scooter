@@ -840,7 +840,7 @@ export function createTrack(scene) {
     }
     // кто прямо перед нами: по нему машина игрока сама придерживает ход
     leadGap=99;leadV=0;
-    for(const o of obstacles)if(!o.hurt && o.type!=='walker' && o.p.block && o.s>d && Math.abs(o.x-px)<o.p.w/2+.72 && o.s-d-1.75<leadGap){leadGap=o.s-d-1.75;leadV=o.vs||0;}
+    for(const o of obstacles)if(!o.hurt && o.type!=='walker' && o.p.block && o.s>d && Math.abs(o.x-px)<o.p.w/2+ride().half && o.s-d-ride().front<leadGap){leadGap=o.s-d-ride().front;leadV=o.vs||0;}
     if(!alive)return;
     // «стенка» во всю ширину никому не нужна: средняя и левая машины в ней уходят вперёд
     for(const o of lists.get(-1)){
@@ -859,7 +859,7 @@ export function createTrack(scene) {
         if(lead)lim=Math.min(lim,Math.max(0,(lead.vs||(lead.v?-lead.v:0))+(lead.s-nose-o.want)*1.1),Math.max(0,(lead.s-nose-.7)*6));
         if(lane===1 && letOut.right && nose<letOut.right.s+1 && nose>letOut.right.s-34)lim=Math.min(lim,Math.max(0,(letOut.right.s-6-nose)*.7));   // пропускаем автобус с остановки
         // игрок впереди — для них такая же машина
-        if(nose<d-1.2 && Math.abs(px-o.x)<o.p.w/2+.95)lim=Math.min(lim,Math.max(0,myV+(d-1.85-nose-8.5)*.7),Math.max(0,(d-1.85-nose-.6)*6));   // подальше: не закрывает нам обзор
+        if(nose<d-1.2 && Math.abs(px-o.x)<o.p.w/2+1.05)lim=Math.min(lim,Math.max(0,myV+(d-2.3-nose-8.5)*.7),Math.max(0,(d-2.3-nose-.6)*6));   // подальше: не закрывает нам обзор
         // игрок лезет в эту полосу: кто сзади — придерживает и пускает, кто рядом — проезжает вперёд
         const off=(o.x-px)*intent;
         if(intent && off>.8 && off<4 && nose>d-13 && o.s<d+3){
@@ -893,7 +893,7 @@ export function createTrack(scene) {
       o.move=o.vs*dt;
       if(o.shift)glide(o,dt,px,d);
       steer(o,dt);
-      if(!o.behind && o.s+o.p.len<d-1.9){o.behind=true;if(o.met){passed++;if(Math.abs(o.x-px)<o.p.w/2+1.85 && Math.abs(o.x-px)>o.p.w/2+.6 && myV-o.vs>3)close++;}}
+      if(!o.behind && o.s+o.p.len<d-1.9){o.behind=true;if(o.met){passed++;if(Math.abs(o.x-px)<o.p.w/2+2.05 && Math.abs(o.x-px)>o.p.w/2+.6 && myV-o.vs>3)close++;}}
       else if(!o.met && o.s>d+2)o.met=true;               // обгон считаем только у тех, кто был впереди
     }
     changeT-=dt;
@@ -1669,7 +1669,7 @@ export function createTrack(scene) {
       }
       if (Math.abs(o.x - x) > p.w / 2 + R.half) continue;
       if (y >= p.y1 || y + ph <= p.y0) continue;
-      if (p.top) { // на машину можно запрыгнуть: удар только если ниже крыши
+      if (p.top && !R.road) { // на машину можно запрыгнуть: удар только если ниже крыши
         const top = topOver(p, d - 0.3 - o.s, d + 0.3 - o.s);
         if (py + stepUp(py,o.type) >= top) continue;
       }

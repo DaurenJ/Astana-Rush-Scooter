@@ -27,7 +27,7 @@ const css = `
 #game.wide #garage .gTop {right:auto;background:none} #game.wide #garage .gBar {margin:4px 0}
 `;
 const SAY = { mini: 'Простая и послушная, есть у всех', baby: 'Узкий и вёрткий, но хрупкий', van: 'Платят на 40% больше', jeep: 'Крепкий: держит сильные удары', car: 'Быстрее и ровно держит дорогу', suv: 'Самый крепкий, платят на 15% больше', sport: 'Самая быстрая и резкая' };
-const BARS = [['Скорость', (r) => (r.speed - 1.1) / .46], ['Манёвр', (r) => (r.topSpeed - 8.2) / 4.2 - (r.half - .49) * .6], ['Прочность', (r) => (58 - r.harm) / 39]];
+const BARS = [['Скорость', (r) => (r.speed - 1.1) / .46], ['Манёвр', (r) => (r.topSpeed - 8.2) / 4.2 - (r.half - .86) * 1.1], ['Прочность', (r) => (58 - r.harm) / 39]];
 
 export function createGarage(root, { onShow, onMoney, onBuy, click }) {
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
