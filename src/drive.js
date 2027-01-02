@@ -39,8 +39,8 @@ const css = `
 /* шкала скорости: ведёшь вверх или вниз, как громкость; машина сама набирает столько и держит */
 #spd {display:none;position:absolute;z-index:2;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(206px + env(safe-area-inset-bottom,0px));width:62px;height:min(200px,30vh);touch-action:none;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
 #spd.on {display:block} #spd::before {content:'';position:absolute;inset:-16px -12px -8px -26px}
-#spd .bar {position:absolute;inset:0 8px;border-radius:16px;background:#0b2036c4;border:2px solid #ffffff5c;overflow:hidden} #spd .bar i {position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#ff7a3c,#ffc22e 45%,#43d68c)} #spd .bar u {position:absolute;left:0;right:0;height:3px;margin-bottom:-1px;background:#fff;box-shadow:0 0 4px #000a}
-#spd b {position:absolute;right:0;width:62px;height:30px;margin-bottom:-15px;box-sizing:border-box;border-radius:11px;background:#fff;color:#0b2036;font:900 17px/30px system-ui,sans-serif;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 2px 6px #0007} #spd.down b {background:#ffc62e;transform:scale(1.12)}
+#spd .bar {position:absolute;inset:0 19px;border-radius:12px;background:#0b2036c4;border:2px solid #ffffff5c;overflow:hidden} #spd .bar i {position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#ff7a3c,#ffc22e 45%,#43d68c)} #spd .bar u {position:absolute;left:0;right:0;height:3px;margin-bottom:-1px;background:#fff;box-shadow:0 0 4px #000a}
+#spd b {position:absolute;right:6px;width:50px;height:26px;margin-bottom:-13px;box-sizing:border-box;border-radius:11px;background:#fff;color:#0b2036;font:900 15px/26px system-ui,sans-serif;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 2px 6px #0007} #spd.down b {background:#ffc62e;transform:scale(1.12)}
 #game.wide #spd {right:max(24px,env(safe-area-inset-right,0px));bottom:calc(200px + env(safe-area-inset-bottom,0px));height:min(170px,34vh)}
 #pause:not([hidden])~#spd {display:none} #gear.brk {background:#d93025d9}
 #gear.on {display:block} #gear small {display:block;font-size:10px;font-weight:700;opacity:.8;margin-top:2px}
