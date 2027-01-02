@@ -400,6 +400,8 @@ export const audio = {
     tune.forEach((n, i) => { const at = t + i * .17; playBuf(pluckBuffer(hz(n), .7, .6), at, .3, sfxBus); playBuf(pluckBuffer(hz(NOTE.D3), .6, .5), at + .012, i % 2 ? .1 : .2, sfxBus); });
   },
   // машина просвистела рядом
+  // рывок нитро: те же записи — свист обгона пониже и порыв ветра
+  nitro() { clip('pass', { vol: 1, rate: .58, gap: 0 }); clip('wind', { vol: .55, rate: 1.5, gap: .4 }); },
   whoosh() { clip('pass', { vol: .9, gap: .5, spread: .1 }); },
   // асық об асық: сухие щелчки кости
   asyk(hits = 1) {

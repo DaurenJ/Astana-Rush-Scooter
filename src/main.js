@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { setBend, bendAt, cutLong } from './bend.js';   // раньше всех материалов
 import { createStreets } from './streets.js';
 import { createChase } from './chase.js';
+import { createNitro } from './nitro.js';
 import { createFork } from './fork.js';
 import { keepApart } from './solid.js';
 import { createParticles } from './particles.js';
@@ -348,6 +349,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 let dampness = 0;
 const particles = createParticles(scene, renderer);
 // погоня: за столкновение с патрулём и за долгую езду по встречке
+const nitro = createNitro(scene, document.getElementById('game'), { audio });
 const chase = createChase(scene, document.getElementById('game'), {
   get m() { return ' ' + t('м'); },
   passed: () => track.passed, close: () => track.close,
@@ -1506,7 +1508,7 @@ function resetRun() {
   fork.reset(!!ride().road); streets.reset(); world.refresh(0);
   input.clear();
   state = 'run'; deadT = 0; runT = 0; speed = CFG.speedStart;
-  gasK = ride().road ? .55 : .9; nearSeen=nearRow=paidHundred=0; drive.reset(); health = 100; camYaw = 0;  skid?.reset(); particles.clear(); crashRig.repair(); player.vehicle?.userData.rig?.reset();
+  gasK = ride().road ? .55 : .9; nearSeen=nearRow=paidHundred=0; drive.reset(); nitro.reset(); health = 100; camYaw = 0;  skid?.reset(); particles.clear(); crashRig.repair(); player.vehicle?.userData.rig?.reset();
   timeLeft = CFG.timeStart; endReason = 'crash';
   audio.click(); audio.music('run');
   Object.assign(dv, { left: false, switched: false, k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, earned: 0, taught: false });
@@ -1638,7 +1640,7 @@ function updateCamera(dt) {
   if(railUntil)camY=Math.min(camY,lrt.ceiling(player.st.distance));
   else if(avenue.classic && !railGrace){const q=landmarks.turnNear(player.st.distance,46);if(q)camY=Math.min(camY,6.3+6*THREE.MathUtils.smoothstep(Math.abs(q.s+20-player.st.distance),24,46));}   // под дугой LRT
   const sh = corner.reduced.matches ? 0 : shake * shake * 0.35;
-  camera.position.set(camX + (Math.random() - 0.5) * sh, camY - landingDip + (Math.random() - 0.5) * sh, CFG.camBack + onRoof * 1.2 + speedView*.42 + rideView * (W > H ? 2.7 : 2) + (W > H ? .6 : 0));
+  camera.position.set(camX + (Math.random() - 0.5) * sh, camY - landingDip + (Math.random() - 0.5) * sh, CFG.camBack + onRoof * 1.2 + speedView*.42 + (corner.reduced.matches ? 0 : nitro.k*.9) + rideView * (W > H ? 2.7 : 2) + (W > H ? .6 : 0));
   camera.lookAt(camX * THREE.MathUtils.lerp(0.6+0.4*centerView,1,chaseK) + (1-chaseK)*(avenue.yard ? avenue.yardCenter * 0.4 : avenue.wide ? avenue.center * 0.4 : 0), CFG.camLookHeight + camGround + jumpY * (0.25 + 0.47 * camFly), -CFG.camLookAhead - onRoof * 3);
   camera.rotateX(THREE.MathUtils.degToRad(CFG.camTilt - (W > H ? 5 : 0)));
   if(bankView)camera.rotateZ(-bankView*.013);
@@ -1900,7 +1902,7 @@ function crash(hit,side){
   }
   nearRow=0;
   const harm=side?R.harm*.22 : hole?R.harm*.4 : light?(R.road?4:R.harm*.55) : R.harm*hard;
-  health-=harm;
+  health-=harm; nitro.stop();
   if(health<=0){health=0;if(R.road && hit.p.len<7)track.fling(hit,dir*2.4,speed*.6,false);return hit;}
   if(side){
     ghostT=.35;gasK*=.86;player.shove(hit,3.4);track.fling(hit,dir*1.8,Math.max(0,speed*.5),false);
@@ -1954,7 +1956,7 @@ function step(real) {
     if(ramp){ramp.hinted=true;tip('lrt-ramp',t('LRT · ← На трамплин слева'));}
   }
   const wheel=input.wheel();
-  drive.show(state==='run');
+  drive.show(state==='run');nitro.show(state==='run' && !!ride().road && !railUntil,player.st,real);
   pedals=state==='run' && ride().road && !railUntil ? drive.read(real,speed,track.leadGap,gasK,speedAt(player.st.distance)*ride().speed) : null;
   if(pedals){wheel.dx=pedals.dx;wheel.stop=false;if(pedals.turn)wheel.keys=pedals.turn;}      // у машины свой палец: src/drive.js
   if(!locked && !railUntil && player.st.stumbleT<=0){
@@ -2000,6 +2002,7 @@ function step(real) {
     walkK+=((kerb?CFG.kerbSlow:1)-walkK)*(1-Math.exp(-dt*3));
     const along=railUntil?1:ride().road?walkK:walkK*Math.cos(player.st.psi||0)*(1-.1*(player.st.slip||0));   // машина сама ход не теряет: ни в повороте, ни в заносе
     speed = speedAt(player.st.distance) * ride().speed * gasK * along * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK) * (1 + Math.max(.2 * Math.min(1, dashT / .4) * (1 - scooterK), sprintBoost(speedAt(player.st.distance)) * sprintK * toCounter * (1 - .5 * scooterK)));   // на велосипеде и самокате рывок вдвое мягче: они и так быстрее
+    if (pedals && !railUntil) { nitro.step(dt, player.st, speed, !!pedals.brake); speed = nitro.speed(speed); }
     cruise = pedals ? speedAt(player.st.distance) * 1.23 * dv.slow : 0;
     dashT = Math.max(0, dashT - dt);
     if (player.st.scooter > 0) {
@@ -2127,12 +2130,12 @@ function step(real) {
   shake = Math.max(shake, railway.update(dt, { d: player.st.distance, speed, state, busy: avenue.wide || events.busy() || !!railUntil || dv.phase !== 'idle' }));
   if(state==='run'){
     const n=ride().road?track.passed-overtook:0;
-    if(n>0){overtook+=n;if(!CFG.orders){dv.earned+=Math.round(n*CFG.payPass*(ride().pay||1));updateEarn();}timeLeft+=n*CFG.passTime;const e=$(CFG.timer?'ovt':'timer');e.textContent='🚗 '+overtook;e.classList.remove('up');void e.offsetWidth;e.classList.add('up');}
+    if(n>0){overtook+=n;nitro.gain(n*.03);if(!CFG.orders){dv.earned+=Math.round(n*CFG.payPass*(ride().pay||1));updateEarn();}timeLeft+=n*CFG.passTime;const e=$(CFG.timer?'ovt':'timer');e.textContent='🚗 '+overtook;e.classList.remove('up');void e.offsetWidth;e.classList.add('up');}
     // обгон впритык: деньги и серия, пока не заденешь или не отстанешь на 4 секунды
     nearT-=dt;if(nearT<=0)nearRow=0;
     if(ride().road && track.close>nearSeen){
       nearSeen=track.close;nearRow=Math.min(9,nearRow+1);nearT=4;
-      const sum=Math.round(100*nearRow*(ride().pay||1));dv.earned+=sum;updateEarn(true);audio.whoosh();feel('pass');
+      const sum=Math.round(100*nearRow*(ride().pay||1));dv.earned+=sum;updateEarn(true);audio.whoosh();feel('pass');nitro.gain(.15);
       if(CFG.popups)drive.near(t('Впритык')+(nearRow>1?' ×'+nearRow:'')+' +'+money(sum));
     }
     if(ride().road)for(const c of track.clogs){
@@ -2324,10 +2327,10 @@ function step(real) {
   const moving = state === 'run' && dv.phase === 'idle';
   // болтают, только когда на экране нет ничего важного
   streetTalk.update(dt,moving && !events.talking && !tut.active && !notices.current && !hud.dvHint.classList.contains('show') && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),world.walkers,track.obstacles,camera,W,H,speed);
-  runFx.update(dt,moving ? speed : 0,moving ? Math.max(scooterK,sprintK,gasView*.75) : 0,perf.level);
+  runFx.update(dt,moving ? speed : 0,moving ? Math.max(scooterK,sprintK,gasView*.75,nitro.k) : 0,perf.level);
   updateTreeBillboards(camera);
   // при ускорении обзор чуть шире — видно скорость
-  const fov = baseFov - CFG.menuNarrow * menuK + (corner.reduced.matches || state !== 'run' ? 0 : 9 * sprintK + 8 * gasView);
+  const fov = baseFov - CFG.menuNarrow * menuK + (corner.reduced.matches || state !== 'run' ? 0 : 9 * sprintK + 8 * gasView + 13 * nitro.k);
   if (Math.abs(camera.fov - fov) > .02) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
   energyFx.update(dt, player.object, state === 'run' ? player.st.energy : 0, state === 'run' ? player.st : null);
   updateCarSprites(camera);
@@ -2515,7 +2518,7 @@ requestAnimationFrame(frame);
 // Диагностические команды только по явной ссылке ?debug=1.
 // Обычная игра предоставляет загрузчику лишь безопасный статус.
 if (debugMode) window.__THREE = THREE;
-window.__game = debugMode ? { chase, streets, get crowd(){return world.crowd;},
+window.__game = debugMode ? { chase, nitro, streets, get crowd(){return world.crowd;},
   avenue, deliveryS, landmarks, dv, delivery, inspector, bully, weather, lrt, events, cityHumor, turns, selectRoad, startGame, setPause, audio, camera, scene, renderer,
   get railway() { return railway; }, tazy, lighting, get menuK() { return menuK; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, perf, drive, nudge:(dx)=>input.nudge(dx), get health(){return health;}, get gasK(){return gasK;}, act: (a) => {if(!railInput(a)){
