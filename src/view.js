@@ -12,7 +12,7 @@ const css = `
 #menu .turnBtn svg {width:23px;height:23px;fill:none;stroke:#092540;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @media (orientation:portrait) and (max-height:940px) {#game:not(.wide) #menu {padding-top:66px}}
 #turnTip {position:absolute;left:50%;top:64px;transform:translateX(-50%);z-index:9;padding:9px 15px;border-radius:13px;background:#082a49f5;color:#fff;font:700 15px/1.25 system-ui,sans-serif;text-align:center;width:max-content;max-width:88%;pointer-events:none}
-#game.wide #runBar,#game.wide #statusRow {left:50%;right:auto;transform:translateX(-50%);width:min(78%,560px)}
+#game.wide #statusRow {left:50%;right:auto;transform:translateX(-50%);width:min(78%,560px)}
 #game.wide #place {top:74px} #game.wide #bonus,#game.wide #dvHint {top:72px}
 #game.wide #hint {bottom:5%;font-size:14px;line-height:1.25}
 #game.wide.menu #menu {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;justify-items:center;gap:0 12px;padding:10px max(18px,env(safe-area-inset-right)) 8px max(18px,env(safe-area-inset-left));background:linear-gradient(90deg,#061b37c0,#063b6230 36% 58%,#061a35d8)}

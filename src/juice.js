@@ -18,7 +18,7 @@ export function createCoinFly(root, box) {
     last = now;
     if (now - aimAt > 2000) {            // место счётчика меняется редко: не мерим его на каждой монете
       const a = target.getBoundingClientRect(), b = root.getBoundingClientRect();
-      aim = [a.left - b.left + a.width / 2, a.top - b.top + a.height / 2]; aimAt = now;
+      if (!a.width) return; aim = [a.left - b.left + a.width / 2, a.top - b.top + a.height / 2]; aimAt = now;
     }
     const [tx, ty] = aim, side = Math.random() < .5 ? -1 : 1, mx = x + (tx - x) * .28 + side * 34, my = y + (ty - y) * .3;
     const at = (px, py, s) => `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) scale(${s})`;
