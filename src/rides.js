@@ -7,8 +7,8 @@
 import {avenue, laneX} from './config.js';
 const KEY='astanaScooter.ride';
 export const RIDES={
-  kick:{name:'Самокат',half:.2,front:.3,back:.3,high:1.75,low:.8,speed:1,settle:.125,topSpeed:10.5,punch:72,keySpeed:8,bank:.34,harm:52,pull:.5,hum:1},
-  moped:{name:'Скутер',half:.27,front:.6,back:.6,high:1.75,low:.95,speed:1.06,settle:.14,topSpeed:9.8,punch:62,keySpeed:7.5,bank:.44,harm:44,pull:.55,hum:.72},
+  kick:{name:'Самокат',motor:'kick',half:.2,front:.3,back:.3,high:1.75,low:.8,speed:1,settle:.125,topSpeed:10.5,punch:72,keySpeed:8,bank:.34,harm:52,pull:.5,hum:1},
+  moped:{name:'Скутер',motor:'moped',half:.27,front:.6,back:.6,high:1.75,low:.95,speed:1.06,settle:.14,topSpeed:9.8,punch:62,keySpeed:7.5,bank:.44,harm:44,pull:.55,hum:.72},
   mini:{name:'Компакт',half:.56,front:1.4,back:1.35,high:1.45,low:1.45,speed:1.32,follow:12,turn:28,topSpeed:10.8,keySpeed:7.6,harm:38,pull:1.1,hum:.62,road:true},
 baby:{name:'Малыш',half:.49,front:1.3,back:1.25,high:1.5,low:1.5,speed:1.27,follow:14,turn:32,topSpeed:12.4,keySpeed:8.6,harm:46,pull:1.25,hum:.78,road:true},
   van:{name:'Микрик',half:.51,front:1.35,back:1.3,high:1.85,low:1.85,speed:1.24,follow:10.5,turn:24,topSpeed:9.8,keySpeed:7,harm:36,pull:.95,hum:.68,pay:1.4,road:true},

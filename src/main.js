@@ -2318,7 +2318,7 @@ function sounds(dt, wasAir) {
   }
   // на самокате — гул мотора вместо шагов
   const onScooter = state==='run' && !st.dead && speed>.5;
-  audio.ride(onScooter, Math.min(1, Math.max(0, (speed - 10) / 18)), ride().hum);
+  audio.ride(onScooter, Math.min(1, Math.max(0, (speed - 10) / 18)), ride().hum, ride().motor);
   if (!onScooter && !st.air && st.slideT <= 0 && speed > 0.5) {
     if (st.footstep && !wasAir && st.giveT<=0 && st.stumbleT<=0) audio.step(speed < 6.5 ? 0.7 : 1);
   }

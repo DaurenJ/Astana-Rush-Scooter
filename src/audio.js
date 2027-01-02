@@ -183,6 +183,36 @@ async function loadCarPass() {
   } catch { /* Optional sound: never block gameplay. */ }
 }
 
+// Записанные звуки, выбранные владельцем игры на слух (источники — SOUND_LICENSE.md)
+const clips = {}, lastClip = {};
+function loadClips() {
+  for (const name of ['moped', 'kick', 'skid', 'pass', 'horn', 'bus', 'splash', 'whistle', 'money', 'click', 'doors', 'crossing', 'river', 'wind', 'wedding', 'motorcade', 'trainhorn', 'train', 'salute', 'chase'])
+    fetch(new URL(`../assets/snd/${name}.mp3`, import.meta.url)).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => ctx.decodeAudioData(b)).then(b => { clips[name] = b; }).catch(() => {});
+}
+// gap — не чаще, чем раз в столько секунд; spread — разброс тона, чтобы повторы не звучали одинаково
+function clip(name, { vol = 1, gap = .1, rate = 1, spread = 0, at = 0 } = {}) {
+  if (!ctx || paused || !enabled || !clips[name]) return;
+  const t = ctx.currentTime + at;
+  if (t - (lastClip[name] ?? -99) < gap) return;
+  lastClip[name] = t;
+  const s = playBuf(clips[name], t, vol, sfxBus, rate * (1 + (Math.random() - .5) * spread));
+  s.onended = () => s.disconnect();
+}
+// петля: файл записан три раза подряд, играет средняя треть — без щелчка на стыке
+function loopClip(name) {
+  const s = ctx.createBufferSource(), g = ctx.createGain(), T = clips[name].duration / 3;
+  s.buffer = clips[name]; s.loop = true; s.loopStart = T; s.loopEnd = T * 2; g.gain.value = 0;
+  s.connect(g); g.connect(sfxBus); s.start(0, T);
+  return { s, g };
+}
+let chase = null, motor = null;
+function motorSet(name, on, k = 0) {
+  if (motor && (!on || motor.name !== name)) { const m = motor; motor = null; m.g.gain.setTargetAtTime(0, ctx.currentTime, .08); m.s.onended = () => { m.s.disconnect(); m.g.disconnect(); }; m.s.stop(ctx.currentTime + .45); }
+  if (!on || !clips[name]) return;
+  if (!motor) { motor = { ...loopClip(name), name, last: -1 }; motor.g.gain.setTargetAtTime(name === 'kick' ? .7 : .55, ctx.currentTime, .12); }
+  if (ctx.currentTime - motor.last >= .1) { motor.last = ctx.currentTime; motor.s.playbackRate.setTargetAtTime(.85 + .7 * Math.max(0, Math.min(1, k)), ctx.currentTime, .25); }
+}
+
 // Quiet synthetic motor hum; fade and disconnect every completed ride.
 let ride = null;
 let hum = 1;
@@ -223,7 +253,7 @@ export const audio = {
       sfxBus = ctx.createGain(); sfxBus.gain.value = 0.8;
       sfxBus.connect(master);
       master.connect(comp); comp.connect(ctx.destination);
-      loadCarPass();
+      loadCarPass(); loadClips();
     }
     if (ctx.state === 'suspended' && !paused && !document.hidden) ctx.resume().catch(() => {});
   },
@@ -239,32 +269,32 @@ export const audio = {
   suspend(on) { paused=!!on; if (ctx && ctx.state !== 'closed') (on ? ctx.suspend() : ctx.resume()).catch(() => {}); },
 
   // самокат: on — едет (k 0..1 — насколько быстро), off — слез
-  ride(on, k, pitch = 1) { if (pitch !== hum) { rideSet(false); hum = pitch; } rideSet(on, k); },
+  // record — имя записанного мотора (мопед, самокат); у машин гул синтезирован
+  ride(on, k, pitch = 1, record = '') {
+    if (!ctx) return;
+    motorSet(record, on && !!record, k);
+    if (pitch !== hum) { rideSet(false); hum = pitch; } rideSet(on && !record, k);
+  },
   // NOMAD ENERGY: открыл банку и выпил; высокий прыжок
   energyDrink() { if (!ctx) return; this.scooterOn(); },
   energyJump() { movement('boost', .37); },
-  get riding() { return !!ride; },
+  get riding() { return !!ride || !!motor; },
 
   // ---------- эффекты ----------
   step(vol = 1) {
     const foot = strideIndex++ % 5;
     movement(foot, vol * (foot % 2 ? .153 : .17), .96 + Math.random() * .08);
   },
-  coin(streak = 0) {
-    if (!ctx) return;
-    const t = ctx.currentTime, up = Math.min(streak, 8);
-    tone(hz(14 + up), t, 0.09, { type: 'triangle', vol: 0.22 });
-    tone(hz(19 + up), t + 0.06, 0.22, { type: 'triangle', vol: 0.2 });
-  },
+  coin() { clip('money', { vol: .8, gap: .25, spread: .06 }); },
   jump() { movement('jump', .32); },
   land() { movement('land', .31, .96 + Math.random() * .08); },
   // шины в заносе: мягкое низкое шуршание, не чаще раза в секунду и не поверх удара
   skid() {
     if (!ctx || paused || !enabled) return;
     const t = ctx.currentTime;
-    if (t - lastSkid < 1 || t - lastHit < .7) return;
+    if (t - lastSkid < 1.3 || t - lastHit < .7) return;
     lastSkid = t;
-    noise(t, .5, { scrape: true, vol: .13, freq: 620, to: 380, q: .6 });
+    clip('skid', { vol: .6, spread: .14 });
   },
   slide() {
     if (!ctx) return;
@@ -296,11 +326,7 @@ export const audio = {
     source.start(now, 0, 1);
   },
 
-  horn(big = false) {
-    if (!allowHorn()) return;
-    const t = ctx.currentTime, base = big ? 196 : 370;
-    for (const f of [base, base * 1.26]) tone(f, t, big ? .35 : .22, { type:'square', vol:.03, attack:.02 });
-  },
+  horn(big = false) { if (allowHorn()) clip(big ? 'bus' : 'horn', { vol: .8, spread: .06 }); },
   // SMS на телефон: два коротких «дзынь»
   sms() {
     if (!ctx) return;
@@ -311,25 +337,9 @@ export const audio = {
     tone(hz(24), t + 0.57, 0.14, { type: 'sine', vol: 0.18 });
   },
   // порыв ветра: шум, нарастает и уходит, фильтр «завывает»
-  blizzard() {
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    noise(t, .94, { scrape:true, vol:.20, freq:310, to:970, q:1.5 });
-    noise(t+.44, .78, { vol:.12, freq:1300, to:260, q:2 });
-  },
-  firework() {
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    tone(105,t,.30,{vol:.10,to:42});
-    noise(t,.38,{vol:.22,freq:420,to:90,type:'lowpass'});
-    for (let i=0;i<4;i++) noise(t+.10+i*.052,.068,{vol:.045,freq:3200-i*390});
-  },
-  wind(dur = 1.2) {
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    noise(t, dur, { vol: 0.16, freq: 380, q: 1.6, type: 'bandpass', to: 900 });
-    noise(t + dur * 0.3, dur * 0.7, { vol: 0.08, freq: 1400, q: 3, type: 'bandpass', to: 600 });
-  },
+  blizzard() { this.wind(); },
+  firework() { clip('salute', { vol: .8, gap: 2 }); },
+  wind(dur = 1.2) { clip('wind', { gap: 1.5 }); if (dur > 3) clip('wind', { gap: 1.5, at: 1.9, rate: .92 }); },
   // бауырсақ: время «вязнет» — тон плавно уходит вниз; конец — обратно вверх
   slowOn() {
     if (!ctx || paused || !enabled) return;
@@ -367,17 +377,10 @@ export const audio = {
     tone(1800, t + 0.15, 0.12, { type: 'square', vol: 0.04 });
   },
   // голуби взлетели: хлопанье крыльев
-  flutter() {
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    for (let i = 0; i < 14; i++) noise(t + i * 0.045 + Math.random() * 0.02, 0.035, { vol: 0.12, freq: 700 + Math.random() * 600, q: 1.2 });
-  },
+  // голуби: прежний звук не понравился, новые тоже — пока без звука
+  flutter() {},
   // той: кортеж сигналит «та-та-та»
-  weddingHorn() {
-    if (!allowHorn()) return;
-    const t = ctx.currentTime;
-    for (let i = 0; i < 3; i++) for (const f of [330, 415]) tone(f, t + i * 0.22, 0.16, { type: 'square', vol: 0.026, attack: 0.01 });
-  },
+  weddingHorn() { if (allowHorn()) clip('wedding', { vol: .8 }); },
   // короткий кюй на тойе: пара тактов домбры
   dombra() {
     if (!ctx || paused || !enabled) return;
@@ -385,11 +388,7 @@ export const audio = {
     tune.forEach((n, i) => { const at = t + i * .17; playBuf(pluckBuffer(hz(n), .7, .6), at, .3, sfxBus); playBuf(pluckBuffer(hz(NOTE.D3), .6, .5), at + .012, i % 2 ? .1 : .2, sfxBus); });
   },
   // машина просвистела рядом
-  whoosh() {
-    if (!ctx || paused || !enabled) return;
-    const t = ctx.currentTime;
-    noise(t, .26, { scrape: true, vol: .42, freq: 1700, to: 380, q: .7 });
-  },
+  whoosh() { clip('pass', { vol: .9, gap: .5, spread: .1 }); },
   // асық об асық: сухие щелчки кости
   asyk(hits = 1) {
     if (!ctx || paused || !enabled) return;
@@ -397,27 +396,17 @@ export const audio = {
     for (let i = 0; i < hits; i++) { tone(1500 + i * 170, t + i * .045, .05, { type: 'triangle', vol: .2, attack: .002 }); noise(t + i * .045, .03, { vol: .2, freq: 2400, q: 2 }); }
   },
   // сирена кортежа: «вой» вверх-вниз
-  siren(dur = 4) {
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    for (let i = 0; i < dur / 0.5; i++) {
-      tone(620, t + i * 0.5, 0.25, { type: 'sawtooth', vol: 0.035, to: 980, attack: 0.02 });
-      tone(980, t + i * 0.5 + 0.25, 0.25, { type: 'sawtooth', vol: 0.035, to: 620, attack: 0.02 });
-    }
-  },
-  // полицейская сирена погони: полсекунды воя, громкость по расстоянию
+  siren() { clip('motorcade', { gap: 4 }); },
+  // полицейская сирена погони: воет, пока едет за игроком, громкость по расстоянию
   wail(k = 1) {
-    if (!ctx || paused || !enabled) return; const t = ctx.currentTime;
-    tone(640, t, .27, { type: 'sawtooth', vol: .034 * k, to: 1180, attack: .02 }); tone(1180, t + .25, .27, { type: 'sawtooth', vol: .034 * k, to: 640, attack: .02 });
+    if (!ctx || paused || !enabled || !clips.chase) return;
+    const t = ctx.currentTime;
+    if (!chase) { const c = chase = loopClip('chase'); c.s.onended = () => { c.s.disconnect(); c.g.disconnect(); if (chase === c) chase = null; }; }
+    // зовут каждые полсекунды; перестали звать — сирена сама затихает
+    const g = chase.g.gain; g.cancelScheduledValues(t); g.setTargetAtTime(k, t, .12); g.setTargetAtTime(0, t + .7, .15); chase.s.stop(t + 1.6);
   },
   // свисток инспектора: две трели
-  whistle() {
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    for (const [t0, len] of [[0, 0.32], [0.42, 0.55]]) {
-      for (let k = 0; k < len / 0.04; k++) tone(k % 2 ? 2650 : 3050, t + t0 + k * 0.04, 0.045, { type: 'sine', vol: 0.07, attack: 0.003 });
-    }
-  },
+  whistle() { clip('whistle', { gap: .8 }); },
   // ---------- город ----------
   // железнодорожный переезд: звонок, гудок тепловоза, стук колёс
   railBell(vol = 1) {
@@ -425,23 +414,10 @@ export const audio = {
     const t = ctx.currentTime;
     tone(1180, t, .3, { type: 'sine', vol: .07 * vol, attack: .002 }); tone(2790, t, .16, { type: 'sine', vol: .03 * vol, attack: .002 });
   },
-  trainHorn() {
-    if (!ctx || paused || !enabled) return;
-    const t = ctx.currentTime;
-    for (const [at, len] of [[0, .5], [.62, .95]]) for (const f of [277, 330, 415]) tone(f, t + at, len, { type: 'sawtooth', vol: .035, attack: .04 });
-  },
-  trainRoll(dur = 3) {
-    if (!ctx || paused || !enabled) return;
-    const t = ctx.currentTime;
-    for (let i = 0; i < dur; i++) noise(t + i * .9, 1, { scrape: true, vol: .3, freq: 190, to: 240, q: .8 });
-    for (let i = 0; i < dur / .42; i++) for (const o of [0, .11]) { noise(t + i * .42 + o, .07, { vol: .24, freq: 520, to: 200 }); tone(92, t + i * .42 + o, .06, { vol: .1, to: 60 }); }
-  },
+  trainHorn() { clip('trainhorn'); },
+  trainRoll() { clip('train'); },
   // светофор для пешеходов: частый писк, пока горит зелёный
-  crossing() {
-    if (!ctx || paused || !enabled) return;
-    const t = ctx.currentTime;
-    for (let i = 0; i < 9; i++) tone(1950, t + i * .16, .06, { type: 'square', vol: .035, attack: .004 });
-  },
+  crossing() { clip('crossing'); },
   // станция LRT: мягкий перезвон из трёх нот и шум дверей поезда
   station() {
     if (!ctx || paused || !enabled) return;
@@ -450,19 +426,9 @@ export const audio = {
     noise(t + .95, .5, { scrape: true, vol: .07, freq: 2600, to: 1500, q: .7 });
   },
   // двери автобуса: пневматика «пш-ш» и стук
-  busDoor() {
-    if (!ctx || paused || !enabled) return;
-    const t = ctx.currentTime;
-    noise(t, .42, { vol: .26, freq: 4200, to: 1800, q: .6 });
-    tone(140, t + .4, .09, { vol: .13, to: 80 }); noise(t + .4, .06, { vol: .08, freq: 900 });
-  },
+  busDoor() { clip('doors', { vol: .8 }); },
   // мост через Есиль: ветер и плеск воды
-  river() {
-    if (!ctx || paused || !enabled) return;
-    const t = ctx.currentTime;
-    noise(t, .95, { scrape: true, vol: .34, freq: 340, to: 620, q: 1.1 }); noise(t + .7, .95, { scrape: true, vol: .3, freq: 520, to: 300, q: 1.2 });
-    for (let i = 0; i < 6; i++) noise(t + .2 + i * .27 + Math.random() * .1, .2, { scrape: true, vol: .17, freq: 900 + Math.random() * 700, to: 520, q: 1.4 });
-  },
+  river() { clip('river'); },
   // скутер: подобрал — электрический разгон, кончился — затихание
   scooterOn() {
     if (!ctx) return;
@@ -484,7 +450,7 @@ export const audio = {
   },
   // Удары глухие и низкие: без резкого высокого шума, который слышался как хлыст.
   // колёса по луже
-  splash(k) { if (!ctx) return; const t = ctx.currentTime; noise(t, .26, { vol: .085 * k, freq: 2600, q: .5, to: 700 }); noise(t + .03, .34, { vol: .04 * k, freq: 5200, q: .6, type: 'highpass' }); },
+  splash(k) { clip('splash', { vol: .25 + .5 * Math.min(1, k), gap: .7, spread: .2 }); },
   impact(kind,force,fatal) {
     if (!ctx) return;
     const t=ctx.currentTime, level=force*(fatal?1:.72);
@@ -551,8 +517,5 @@ export const audio = {
     for (const v of d) { peak = Math.max(peak, Math.abs(v)); sum += v * v; }
     return { state: ctx.state, peak: +peak.toFixed(3), rms: +Math.sqrt(sum / d.length).toFixed(4), nan: d.some((v) => Number.isNaN(v)) };
   },
-  click() {
-    if (!ctx) return;
-    tone(880, ctx.currentTime, 0.06, { type: 'triangle', vol: 0.12 });
-  },
+  click() { clip('click', { gap: .04 }); },
 };
