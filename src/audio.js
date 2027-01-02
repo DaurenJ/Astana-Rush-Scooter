@@ -186,7 +186,7 @@ async function loadCarPass() {
 // Записанные звуки, выбранные владельцем игры на слух (источники — SOUND_LICENSE.md)
 const clips = {}, lastClip = {};
 function loadClips() {
-  for (const name of ['moped', 'kick', 'skid', 'pass', 'horn', 'bus', 'splash', 'whistle', 'money', 'click', 'doors', 'crossing', 'river', 'wind', 'wedding', 'motorcade', 'trainhorn', 'train', 'salute', 'chase'])
+  for (const name of ['moped', 'kick', 'skid', 'pass', 'horn', 'bus', 'whistle', 'money', 'click', 'doors', 'crossing', 'river', 'wind', 'wedding', 'motorcade', 'trainhorn', 'train', 'salute', 'chase'])
     fetch(new URL(`../assets/snd/${name}.mp3`, import.meta.url)).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => ctx.decodeAudioData(b)).then(b => { clips[name] = b; }).catch(() => {});
 }
 // gap — не чаще, чем раз в столько секунд; spread — разброс тона, чтобы повторы не звучали одинаково
@@ -449,8 +449,6 @@ export const audio = {
     noise(t, 0.1, { vol: 0.15, freq: 800 });
   },
   // Удары глухие и низкие: без резкого высокого шума, который слышался как хлыст.
-  // колёса по луже
-  splash(k) { clip('splash', { vol: .25 + .5 * Math.min(1, k), gap: .7, spread: .2 }); },
   impact(kind,force,fatal) {
     if (!ctx) return;
     const t=ctx.currentTime, level=force*(fatal?1:.72);

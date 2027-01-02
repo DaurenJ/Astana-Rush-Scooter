@@ -339,7 +339,7 @@ const PLACE_TIME = 5;                            // пробежал мимо з
 let turnYaw = 0, jamWarned = -1;
 const UP = new THREE.Vector3(0, 1, 0);
 // лужи: в дождь на всей дороге, иногда и в сухую погоду после дождя; ?pud=0…1 — для проверки
-let dampness = 0, splashT = 0;
+let dampness = 0;
 const particles = createParticles(scene, renderer);
 // погоня: за столкновение с патрулём и за долгую езду по встречке
 const chase = createChase(scene, document.getElementById('game'), {
@@ -2067,7 +2067,7 @@ function step(real) {
   const cheering=state==='run' && block500>0 && player.st.distance%500<55;
   if(cheering && block500>Math.floor(fromD/500)) CFG.confetti&&runFx.celebrate?.(player.st);
   world.crowd.buses=track.atStop(); streets.update(player.st.distance); world.crowd.turning=track.turning;
-  { const k=puddles.update(dt,player.st.distance,player.st.x,speed,player.vehicle,track.obstacles,perf.level,state==='run' && !railUntil,player.st.air); splashT-=dt; if(k>0 && splashT<=0){splashT=.16;audio.splash?.(k*Math.min(1,speed/18));} }
+  { puddles.update(dt,player.st.distance,player.st.x,speed,player.vehicle,track.obstacles,perf.level,state==='run' && !railUntil,player.st.air); }
   world.update(dt,speed,player.st.distance,perf.level,player.st.x,cheering,perf.traffic,player.st.y,state==='run');
   placeLabel = landmarks.update(player.st.distance);
   if (avenue.classic) placeLabel = lrt.update(dt, player.st.distance, !!railUntil && dv.left, !!railUntil) || placeLabel;
